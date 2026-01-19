@@ -1,0 +1,21 @@
+{
+  "name": "solr-benchmarking",
+  "version": "1.0.0",
+  "description": "K6-based benchmarking tool for Apache Solr",
+  "type": "module",
+  "scripts": {
+    "test": "dotenv -- k6 run src/solr-benchmark.ts"
+  },
+  "keywords": [
+    "solr",
+    "benchmark",
+    "k6",
+    "performance",
+    "testing"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/k6": "^0.57.0"
+    }
+}

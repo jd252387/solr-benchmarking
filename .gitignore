@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Environment configuration (user-specific)
+.env
+
+# Reports (generated files)
+reports/*
+!reports/.gitkeep
+
+# User-specific query files
+data/queries.json
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

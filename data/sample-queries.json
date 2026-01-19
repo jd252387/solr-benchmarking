@@ -1,0 +1,25 @@
+[
+  {
+    "id": "query-1",
+    "json": {
+      "query": {
+        "bool": {
+          "must": [
+            {
+              "edismax": {
+                "query": "timestamp:[NOW-1DAY TO NOW]"
+              }
+            }, 
+            {
+              "edismax": {
+                "query": "timestamp:[1972-05-20T17:33:18.772Z TO 2001-05-20T17:33:18.772Z]"
+              }
+            }
+          ]
+        }
+      },
+      "limit": 10
+    },
+    "request_handler": "/select"
+  }
+]

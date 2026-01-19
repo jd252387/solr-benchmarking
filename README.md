@@ -1,0 +1,214 @@
+# Solr Benchmarking Tool
+
+A K6-based benchmarking tool for Apache Solr that reads queries from a JSON file, executes them against a Solr cluster, measures QTime from responses, and generates an HTML report.
+
+## Requirements
+
+- **K6 v0.57+** - Required for native TypeScript support via esbuild
+- **Apache Solr** - A running Solr instance with a collection to test against
+
+### Installing K6
+
+See the [official K6 installation guide](https://grafana.com/docs/k6/latest/set-up/install-k6/) for your platform.
+
+**Linux (Debian/Ubuntu):**
+```bash
+sudo gpg -k
+sudo gpg --no-default-keyring --keyring /usr/share/keyrings/k6-archive-keyring.gpg --keyserver hkp://keyserver.ubuntu.com:80 --recv-keys C5AD17C747E3415A3642D57D77C6C491D6AC1D69
+echo "deb [signed-by=/usr/share/keyrings/k6-archive-keyring.gpg] https://dl.k6.io/deb stable main" | sudo tee /etc/apt/sources.list.d/k6.list
+sudo apt-get update
+sudo apt-get install k6
+```
+
+**macOS:**
+```bash
+brew install k6
+```
+
+**Windows:**
+```bash
+choco install k6
+```
+
+## Installation
+
+```bash
+# Clone the repository
+git clone <repository-url>
+cd solr-benchmarking
+
+# (Optional) Install TypeScript types for IDE support
+npm install
+```
+
+## Query File Format
+
+Queries are defined in a JSON file as an array of objects. Each query object has:
+
+- `json` - The JSON body to send to Solr (using the JSON Request API)
+- `request_handler` - The Solr request handler path (e.g., `/select`)
+
+### Example Query File
+
+Create your query file at `./data/queries.json`:
+
+```json
+[
+  {
+    "json": {
+      "query": "*:*",
+      "limit": 10
+    },
+    "request_handler": "/select"
+  },
+  {
+    "json": {
+      "query": "category:electronics",
+      "facet": {
+        "brands": { "type": "terms", "field": "brand" }
+      }
+    },
+    "request_handler": "/select"
+  },
+  {
+    "json": {
+      "query": "price:[100 TO 500]",
+      "limit": 20,
+      "sort": "price asc"
+    },
+    "request_handler": "/select"
+  }
+]
+```
+
+See `examples/sample-queries.json` for more examples.
+
+## Configuration Options
+
+Configuration is done via environment variables passed to K6:
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `SOLR_URL` | `http://localhost:8983/solr/collection1` | Solr base URL including collection |
+| `QUERY_FILE` | `./data/queries.json` | Path to the query JSON file |
+| `VUS` | `10` | Number of virtual users (concurrent clients) |
+| `ITERATIONS` | `queries.length * 10` | Total number of iterations to run |
+| `THINK_TIME` | `0.5` | Seconds to wait between requests |
+
+## Usage
+
+### Basic Run
+
+```bash
+# Run with default settings
+k6 run src/solr-benchmark.ts
+
+# Or use the npm script
+npm test
+```
+
+### Custom Configuration
+
+```bash
+# Run with custom Solr URL and query file
+k6 run \
+  -e SOLR_URL=http://localhost:8983/solr/my_collection \
+  -e QUERY_FILE=./data/my-queries.json \
+  src/solr-benchmark.ts
+
+# Run with more virtual users and iterations
+k6 run \
+  -e SOLR_URL=http://localhost:8983/solr/my_collection \
+  -e VUS=50 \
+  -e ITERATIONS=1000 \
+  -e THINK_TIME=0.2 \
+  src/solr-benchmark.ts
+```
+
+### Using K6 Native Options
+
+You can also use K6's native options:
+
+```bash
+# Run for a specific duration
+k6 run --duration 30s -e SOLR_URL=http://localhost:8983/solr/my_collection src/solr-benchmark.ts
+
+# Run with ramping VUs
+k6 run --stage 10s:10,30s:50,10s:0 src/solr-benchmark.ts
+```
+
+## Metrics
+
+The benchmark tracks the following custom metrics:
+
+| Metric | Type | Description |
+|--------|------|-------------|
+| `solr_qtime` | Trend | Solr query time (QTime) in milliseconds |
+| `solr_errors` | Counter | Number of failed requests |
+| `solr_success_rate` | Rate | Percentage of successful requests |
+
+### Default Thresholds
+
+- `solr_qtime`: p(95) < 1000ms, p(99) < 2000ms
+- `solr_success_rate`: > 95%
+
+## Output
+
+### Console Output
+
+The benchmark displays real-time progress and a summary including:
+- Min, max, avg, median QTime
+- p(90), p(95), p(99) percentiles
+- Success rate
+- Error count
+
+### HTML Report
+
+An HTML report is automatically generated at:
+```
+./reports/solr-benchmark-<timestamp>.html
+```
+
+### JSON Summary
+
+A JSON summary is saved to:
+```
+./reports/latest-summary.json
+```
+
+## Interpreting Results
+
+### QTime Metrics
+
+- **avg**: Average query time - good for general performance
+- **p(95)**: 95th percentile - 95% of queries complete within this time
+- **p(99)**: 99th percentile - useful for identifying outliers
+- **max**: Maximum query time - helps identify worst-case scenarios
+
+### What to Look For
+
+1. **High p(99) vs avg**: Large variance indicates inconsistent performance
+2. **Increasing QTime over time**: May indicate cache warming or resource exhaustion
+3. **High error rate**: Check Solr logs for query errors
+4. **QTime vs HTTP time**: Large difference indicates network latency
+
+## Project Structure
+
+```
+solr-benchmarking/
+├── src/
+│   └── solr-benchmark.ts     # Main K6 benchmark script
+├── data/
+│   └── queries.json          # Your query file (gitignored)
+├── examples/
+│   └── sample-queries.json   # Example query format
+├── reports/                  # Generated reports (gitignored)
+├── package.json              # NPM configuration
+├── tsconfig.json             # TypeScript config (IDE support)
+├── README.md                 # This file
+└── .gitignore
+```
+
+## License
+
+MIT
