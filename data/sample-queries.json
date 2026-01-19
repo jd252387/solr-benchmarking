@@ -7,12 +7,12 @@
           "must": [
             {
               "edismax": {
-                "query": "timestamp:[NOW-1DAY TO NOW]"
+                "query": "time1:\"2024-01-15T14:30:00Z\""
               }
             }, 
             {
               "edismax": {
-                "query": "timestamp:[1972-05-20T17:33:18.772Z TO 2001-05-20T17:33:18.772Z]"
+                "query": "text:dsds"
               }
             }
           ]

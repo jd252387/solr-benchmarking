@@ -4,7 +4,8 @@
   "description": "K6-based benchmarking tool for Apache Solr",
   "type": "module",
   "scripts": {
-    "test": "dotenv -- k6 run src/solr-benchmark.ts"
+    "test": "dotenv -- k6 run src/solr-benchmark.ts",
+    "normalize": "npx tsx src/normalize-queries.ts"
   },
   "keywords": [
     "solr",
@@ -15,7 +16,12 @@
   ],
   "author": "",
   "license": "MIT",
+  "dependencies": {
+    "commander": "^12.0.0",
+    "date-fns": "^3.0.0"
+  },
   "devDependencies": {
-    "@types/k6": "^0.57.0"
-    }
+    "@types/k6": "^0.57.0",
+    "tsx": "^4.0.0"
+  }
 }
