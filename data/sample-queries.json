@@ -2,24 +2,66 @@
   {
     "id": "query-1",
     "json": {
-      "query": {
-        "bool": {
-          "must": [
-            {
-              "edismax": {
-                "query": "time1:\"2024-01-15T14:30:00Z\""
-              }
-            }, 
-            {
-              "edismax": {
-                "query": "text:dsds"
-              }
-            }
-          ]
-        }
-      },
+      "query": "*:*",
+      "limit": 10
+    },
+    "request_handler": "/select"
+  },
+  {
+    "id": "query-1",
+    "json": {
+      "query": "*:*",
+      "limit": 10
+    },
+    "request_handler": "/select"
+  },
+  {
+    "id": "query-1",
+    "json": {
+      "query": "*:*",
+      "limit": 10
+    },
+    "request_handler": "/select"
+  },
+  {
+    "id": "query-1",
+    "json": {
+      "query": "*:*",
+      "limit": 10
+    },
+    "request_handler": "/select"
+  },
+  {
+    "id": "query-1",
+    "json": {
+      "query": "*:*",
+      "limit": 10
+    },
+    "request_handler": "/select"
+  },
+  {
+    "id": "query-1",
+    "json": {
+      "query": "*:*",
+      "limit": 10
+    },
+    "request_handler": "/select"
+  },
+  {
+    "id": "query-1",
+    "json": {
+      "query": "*:*",
+      "limit": 10
+    },
+    "request_handler": "/select"
+  },
+  {
+    "id": "query-1",
+    "json": {
+      "query": "*:*",
       "limit": 10
     },
     "request_handler": "/select"
   }
+  
 ]

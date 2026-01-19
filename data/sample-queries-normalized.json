@@ -2,22 +2,63 @@
   {
     "id": "query-1",
     "json": {
-      "query": {
-        "bool": {
-          "must": [
-            {
-              "edismax": {
-                "query": "time1:[1981-10-17T14:40:40+02:00 TO 1981-10-18T14:40:40+02:00]"
-              }
-            },
-            {
-              "edismax": {
-                "query": "text:dsds"
-              }
-            }
-          ]
-        }
-      },
+      "query": "*:*",
+      "limit": 10
+    },
+    "request_handler": "/select"
+  },
+  {
+    "id": "query-1",
+    "json": {
+      "query": "*:*",
+      "limit": 10
+    },
+    "request_handler": "/select"
+  },
+  {
+    "id": "query-1",
+    "json": {
+      "query": "*:*",
+      "limit": 10
+    },
+    "request_handler": "/select"
+  },
+  {
+    "id": "query-1",
+    "json": {
+      "query": "*:*",
+      "limit": 10
+    },
+    "request_handler": "/select"
+  },
+  {
+    "id": "query-1",
+    "json": {
+      "query": "*:*",
+      "limit": 10
+    },
+    "request_handler": "/select"
+  },
+  {
+    "id": "query-1",
+    "json": {
+      "query": "*:*",
+      "limit": 10
+    },
+    "request_handler": "/select"
+  },
+  {
+    "id": "query-1",
+    "json": {
+      "query": "*:*",
+      "limit": 10
+    },
+    "request_handler": "/select"
+  },
+  {
+    "id": "query-1",
+    "json": {
+      "query": "*:*",
       "limit": 10
     },
     "request_handler": "/select"

@@ -160,8 +160,8 @@ function formatResults(queryResults: QueryResult[]): string {
 
 // K6 summary handler - writes results and reports
 export function handleSummary(data: object): Record<string, string> {
+  console.log(results.length)
   const resultsText = formatResults(results);
-
   return {
     "reports/results.txt": resultsText,
     "reports/summary.json": JSON.stringify(data, null, 2),
