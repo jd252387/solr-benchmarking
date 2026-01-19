@@ -27,6 +27,9 @@ k6 run \
 # Normalize datetime ranges in queries to match collection's actual date range
 npm run normalize -- --solr-url http://localhost:8983/solr/collection1 --query-file ./data/queries.json
 
+# Export queries from Elasticsearch logs
+npm run export-es -- --es-url http://localhost:9200/my-logs --query-file ./examples/elasticsearch-query-example.json --limit 100 --output ./data/queries.json
+
 # Install dependencies (TypeScript types, dotenv-cli)
 npm install
 ```
@@ -70,6 +73,20 @@ Node.js CLI tool (run via `tsx`) that normalizes datetime ranges in query files:
 2. Queries Solr for actual min/max dates of referenced fields
 3. Generates random dates within valid range, preserving original duration
 4. Outputs normalized query file for benchmarking against different data sets
+
+### Export from Elasticsearch Script (`src/export-from-elasticsearch.ts`)
+
+Node.js CLI tool (run via `tsx`) that exports Solr queries from Elasticsearch logs:
+
+1. Reads an Elasticsearch query from a JSON file (see `examples/elasticsearch-query-example.json`)
+2. Fetches logs from Elasticsearch that contain Solr query information
+3. Extracts and URL-decodes the `param.json.val` field (Solr JSON DSL queries)
+4. Exports queries in the format expected by normalize and benchmark scripts
+5. Uses Elasticsearch document `_id` as the query identifier
+
+Required Elasticsearch log fields:
+- `param.json.val`: URL-encoded Solr JSON DSL query (spaces as + symbols)
+- `request_handler`: Solr request handler path (e.g., `/select`)
 
 ## Query Format
 

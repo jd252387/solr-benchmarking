@@ -83,6 +83,30 @@ Create your query file at `./data/queries.json`:
 
 See `examples/sample-queries.json` for more examples.
 
+### Exporting Queries from Elasticsearch Logs
+
+If you have Solr query logs stored in Elasticsearch, you can export them directly using the export script:
+
+```bash
+npm run export-es -- \
+  --es-url http://localhost:9200/solr-logs \
+  --query-file ./examples/elasticsearch-query-example.json \
+  --limit 100 \
+  --output ./data/queries.json
+```
+
+**Required Elasticsearch log fields:**
+- `param.json.val` - URL-encoded Solr JSON DSL query
+- `request_handler` - Solr request handler path
+
+The script will:
+1. Execute your Elasticsearch query to find Solr query logs
+2. URL-decode the queries (handling `+` as spaces)
+3. Extract the `_id` from each log entry as the query identifier
+4. Export to the standard query format used by this tool
+
+See `examples/elasticsearch-query-example.json` for an example Elasticsearch query.
+
 ## Configuration Options
 
 Configuration is done via environment variables passed to K6:
