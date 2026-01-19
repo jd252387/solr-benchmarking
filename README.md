@@ -92,7 +92,6 @@ Configuration is done via environment variables passed to K6:
 | `SOLR_URL` | `http://localhost:8983/solr/collection1` | Solr base URL including collection |
 | `QUERY_FILE` | `./data/queries.json` | Path to the query JSON file |
 | `VUS` | `10` | Number of virtual users (concurrent clients) |
-| `ITERATIONS` | `queries.length * 10` | Total number of iterations to run |
 | `THINK_TIME` | `0.5` | Seconds to wait between requests |
 
 ## Usage
@@ -116,11 +115,10 @@ k6 run \
   -e QUERY_FILE=./data/my-queries.json \
   src/solr-benchmark.ts
 
-# Run with more virtual users and iterations
+# Run with more virtual users
 k6 run \
   -e SOLR_URL=http://localhost:8983/solr/my_collection \
   -e VUS=50 \
-  -e ITERATIONS=1000 \
   -e THINK_TIME=0.2 \
   src/solr-benchmark.ts
 ```
