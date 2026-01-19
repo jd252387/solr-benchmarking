@@ -330,6 +330,25 @@ function replaceInObject(
 }
 
 /**
+ * Set the field list in all queries
+ */
+function setFieldList(queries: unknown[], fl: string): unknown[] {
+  return queries.map(query => {
+    if (query && typeof query === 'object' && 'json' in query) {
+      const q = query as { json: Record<string, unknown> };
+      return {
+        ...q,
+        json: {
+          ...q.json,
+          fields: fl
+        }
+      };
+    }
+    return query;
+  });
+}
+
+/**
  * Main function
  */
 async function main() {
@@ -348,6 +367,7 @@ async function main() {
       "Output file path (defaults to input-normalized.json)"
     )
     .option("--dry-run", "Show changes without writing", false)
+    .option("--fl <fields>", "Field list to set in all queries (comma-separated)")
     .parse();
 
   const options = program.opts<{
@@ -355,6 +375,7 @@ async function main() {
     queryFile: string;
     output?: string;
     dryRun: boolean;
+    fl?: string;
   }>();
 
   // Resolve paths
@@ -492,11 +513,22 @@ async function main() {
     ) as unknown[];
   }
 
+  // Apply field list if specified
+  if (options.fl) {
+    modifiedQueries = setFieldList(modifiedQueries, options.fl);
+    if (!options.dryRun) {
+      console.log(`Set fields to "${options.fl}" in all queries`);
+    }
+  }
+
   // Output results
   if (options.dryRun) {
     console.log(`\n--- Dry run complete ---`);
     console.log(`Would write to: ${outputPath}`);
     console.log(`Total replacements: ${replacements.length}`);
+    if (options.fl) {
+      console.log(`Would set fields to "${options.fl}" in all queries`);
+    }
   } else {
     writeFileSync(outputPath, JSON.stringify(modifiedQueries, null, 2));
     console.log(`\nWrote ${replacements.length} normalized queries to ${outputPath}`);

@@ -82,7 +82,7 @@ export default function (): void {
       "Content-Type": "application/json",
     },
     tags: {
-      name: `query_${queryIndex}`,
+      name: `${query.id}`,
       request_handler: query.request_handler,
     },
   });
