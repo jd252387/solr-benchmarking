@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 K6-based benchmarking tool for Apache Solr that reads queries from a JSON file, executes them against a Solr cluster, measures QTime from responses, and generates reports.
 
-**Requirements**: K6 v0.57+ (native TypeScript support via esbuild), Node.js (for normalize script)
+**Requirements**: K6 v1.5.0+ (native TypeScript support via esbuild), Node.js (for normalize script)
 
 ## Commands
 
