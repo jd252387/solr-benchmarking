@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "test": "dotenv -- k6 run src/solr-benchmark.ts",
-    "normalize": "npx tsx src/normalize-queries.ts"
+    "test:results": "dotenv -- k6 run --console-output=reports/k6-console.log src/solr-benchmark.ts && npx tsx scripts/extract-results.ts < reports/k6-console.log > reports/results.txt",
+    "normalize": "npx tsx src/normalize-queries.ts",
+    "extract-results": "npx tsx scripts/extract-results.ts"
   },
   "keywords": [
     "solr",
@@ -22,6 +24,7 @@
   },
   "devDependencies": {
     "@types/k6": "^0.57.0",
+    "@types/node": "^25.0.9",
     "tsx": "^4.0.0"
   }
 }

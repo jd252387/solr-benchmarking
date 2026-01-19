@@ -4,18 +4,18 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-K6-based benchmarking tool for Apache Solr that reads queries from a JSON file, executes them against a Solr cluster, measures QTime from responses, and generates HTML reports.
+K6-based benchmarking tool for Apache Solr that reads queries from a JSON file, executes them against a Solr cluster, measures QTime from responses, and generates reports.
 
-**Requirements**: K6 v0.57+ (native TypeScript support via esbuild)
+**Requirements**: K6 v0.57+ (native TypeScript support via esbuild), Node.js (for normalize script)
 
 ## Commands
 
 ```bash
-# Run benchmark with defaults
-k6 run src/solr-benchmark.ts
-
-# Run via npm
+# Run benchmark with defaults (loads config from .env)
 npm test
+
+# Run benchmark directly with k6
+k6 run src/solr-benchmark.ts
 
 # Run with custom configuration
 k6 run \
@@ -24,7 +24,10 @@ k6 run \
   -e VUS=20 \
   src/solr-benchmark.ts
 
-# Install TypeScript types for IDE support (optional)
+# Normalize datetime ranges in queries to match collection's actual date range
+npm run normalize -- --solr-url http://localhost:8983/solr/collection1 --query-file ./data/queries.json
+
+# Install dependencies (TypeScript types, dotenv-cli)
 npm install
 ```
 
@@ -43,20 +46,30 @@ cp .env.example .env
 | `SOLR_URL` | `http://localhost:8983/solr/collection1` | Solr base URL including collection |
 | `QUERY_FILE` | `./data/queries.json` | Path to query JSON file |
 | `VUS` | `10` | Number of virtual users |
-| `ITERATIONS` | `queries.length * 10` | Total iterations |
 | `THINK_TIME` | `0.5` | Seconds between requests |
 | `UNIQUE_ID_FIELD` | `id` | Field name containing unique document ID for results output |
 
-Variables can also be overridden via command line with `-e` flags.
+Variables can also be overridden via command line with `-e` flags. The benchmark runs each query exactly once using K6's `shared-iterations` executor.
 
 ## Architecture
 
-Single-file K6 benchmark script (`src/solr-benchmark.ts`) that:
+### Main Benchmark (`src/solr-benchmark.ts`)
+
+K6 benchmark script that:
 
 1. **Query Loading**: Uses K6's `SharedArray` to load queries from JSON file (memory-efficient across VUs)
 2. **Request Execution**: Sends POST requests with JSON body to `SOLR_URL + request_handler`
 3. **Metrics Collection**: Tracks custom metrics - `solr_qtime` (Trend), `solr_errors` (Counter), `solr_success_rate` (Rate)
-4. **Report Generation**: Uses `handleSummary` with k6-reporter to output HTML and JSON reports to `./reports/`
+4. **Report Generation**: Uses `handleSummary` to output results to `./reports/`
+
+### Normalize Script (`src/normalize-queries.ts`)
+
+Node.js CLI tool (run via `tsx`) that normalizes datetime ranges in query files:
+
+1. Parses ISO8601 dates and Solr NOW expressions from queries
+2. Queries Solr for actual min/max dates of referenced fields
+3. Generates random dates within valid range, preserving original duration
+4. Outputs normalized query file for benchmarking against different data sets
 
 ## Query Format
 

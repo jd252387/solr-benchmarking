@@ -36,8 +36,10 @@ const VUS = parseInt(__ENV.VUS || "10", 10);
 const THINK_TIME = parseFloat(__ENV.THINK_TIME || "0.5");
 const UNIQUE_ID_FIELD = __ENV.UNIQUE_ID_FIELD || "id";
 
-// Results collector (populated during execution)
-const results: QueryResult[] = [];
+// Log result to console for post-processing extraction
+function logResult(result: QueryResult): void {
+  console.log(`RESULT::${JSON.stringify(result)}`);
+}
 
 // Load queries using SharedArray for memory efficiency
 const queries = new SharedArray<SolrQuery>("queries", () => {
@@ -95,7 +97,7 @@ export default function (): void {
     console.error(`Failed to parse response for query ${queryIndex}`);
     // Collect result entry for parse failures
     const queryId = query.id || `query-${queryIndex}`;
-    results.push({ queryId, docIds: [] });
+    logResult({ queryId, docIds: [] });
     sleep(THINK_TIME);
     return;
   }
@@ -117,14 +119,14 @@ export default function (): void {
     const queryId = query.id || `query-${queryIndex}`;
     const docs = solrResponse.response?.docs || [];
     const docIds = docs.map((doc) => String(doc[UNIQUE_ID_FIELD] || ""));
-    results.push({ queryId, docIds });
+    logResult({ queryId, docIds });
   } else {
     solrErrors.add(1);
     solrSuccessRate.add(false);
 
     // Still collect result entry for failed queries
     const queryId = query.id || `query-${queryIndex}`;
-    results.push({ queryId, docIds: [] });
+    logResult({ queryId, docIds: [] });
 
     if (solrResponse?.error) {
       console.error(
@@ -137,33 +139,9 @@ export default function (): void {
   sleep(THINK_TIME);
 }
 
-// Format results for diff-friendly output
-function formatResults(queryResults: QueryResult[]): string {
-  // Sort by query ID for consistent ordering
-  const sorted = [...queryResults].sort((a, b) =>
-    a.queryId.localeCompare(b.queryId)
-  );
-
-  const lines: string[] = [];
-  for (const result of sorted) {
-    lines.push(result.queryId);
-    if (result.docIds.length === 0) {
-      lines.push("# NO_RESULTS");
-    } else {
-      lines.push(...result.docIds);
-    }
-    lines.push(""); // Blank line between queries
-  }
-
-  return lines.join("\n");
-}
-
-// K6 summary handler - writes results and reports
+// K6 summary handler - writes reports
 export function handleSummary(data: object): Record<string, string> {
-  console.log(results.length)
-  const resultsText = formatResults(results);
   return {
-    "reports/results.txt": resultsText,
     "reports/summary.json": JSON.stringify(data, null, 2),
   };
 }
