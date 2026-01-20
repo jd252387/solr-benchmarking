@@ -136,8 +136,13 @@ async function fetchQueriesFromElasticsearch(
   // Parse ES URL to get node and index
   const { node, index } = parseElasticsearchUrl(esUrl);
 
-  // Create Elasticsearch client
-  const client = new Client({ node });
+  // Create Elasticsearch client with TLS verification disabled for self-signed certificates
+  const client = new Client({
+    node,
+    tls: {
+      rejectUnauthorized: false,
+    },
+  });
 
   // Prepare the query
   const searchBody =
