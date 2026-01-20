@@ -136,8 +136,21 @@ async function fetchQueriesFromElasticsearch(
   // Parse ES URL to get node and index
   const { node, index } = parseElasticsearchUrl(esUrl);
 
-  // Create Elasticsearch client
-  const client = new Client({ node });
+  // Create Elasticsearch client with optional basic auth
+  const clientOptions: { node: string; tls: { rejectUnauthorized: boolean }; auth?: { username: string; password: string } } = {
+    node,
+    tls: { rejectUnauthorized: false },
+  };
+
+  // Add basic auth if credentials are provided
+  const esUsername = process.env.ES_USERNAME;
+  const esPassword = process.env.ES_PASSWORD;
+  if (esUsername && esPassword) {
+    clientOptions.auth = { username: esUsername, password: esPassword };
+    console.log(`Using basic auth for Elasticsearch (user: ${esUsername})`);
+  }
+
+  const client = new Client(clientOptions);
 
   // Prepare the query
   const searchBody =

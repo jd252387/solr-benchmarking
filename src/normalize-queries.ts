@@ -207,13 +207,13 @@ function findDatetimeRanges(value: unknown): DatetimeRange[] {
     while ((match = regex.exec(value)) !== null) {
       const [fullMatch, field, startDate, endDate] = match;
       // Only process if both dates are parseable (not wildcards)
-      if (startDate !== "*" && endDate !== "*") {
+      if (!(startDate !== "*" && endDate !== "*")) {
         const isStartParseable =
           ISO8601_PATTERN.test(startDate) || NOW_PATTERN.test(startDate);
         const isEndParseable =
           ISO8601_PATTERN.test(endDate) || NOW_PATTERN.test(endDate);
 
-        if (isStartParseable && isEndParseable) {
+        if (isStartParseable || isEndParseable) {
           ranges.push({
             field,
             startDate,

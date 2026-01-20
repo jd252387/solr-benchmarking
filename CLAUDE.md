@@ -58,6 +58,8 @@ cp .env.example .env
 | `SOLR_URL` | `http://localhost:8983/solr/collection1` | Solr base URL including collection |
 | `QUERY_FILE` | `./data/queries.json` | Path to query JSON file |
 | `ES_URL` | `http://localhost:9200/solr-logs` | Elasticsearch URL for query export (format: http://host:port/index) |
+| `ES_USERNAME` | (none) | Elasticsearch basic auth username (optional) |
+| `ES_PASSWORD` | (none) | Elasticsearch basic auth password (optional) |
 | `VUS` | `10` | Number of virtual users |
 | `THINK_TIME` | `0.5` | Seconds between requests |
 | `UNIQUE_ID_FIELD` | `id` | Field name containing unique document ID for results output |
