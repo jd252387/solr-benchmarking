@@ -8,8 +8,8 @@
     "test:results": "dotenv -- k6 run --console-output=reports/k6-console.log src/solr-benchmark.ts && npx tsx scripts/extract-results.ts < reports/k6-console.log > reports/results.txt",
     "normalize": "npx tsx src/normalize-queries.ts -- --query-file ./exporter/formatted_dump.json --fl item_id",
     "extract-results": "npx tsx scripts/extract-results.ts",
-    "export-es": "npx tsx src/export-from-elasticsearch.ts",
-    "export-and-normalize": "npm run export-es && npx tsx src/normalize-queries.ts -- --query-file ./data/queries.json"
+    "export-es": "npx tsx src/export-from-elasticsearch.ts --limit 10",
+    "export-and-normalize": "npm run export-es && npx tsx src/normalize-queries.ts --query-file ./data/queries.json"
   },
   "keywords": [
     "solr",

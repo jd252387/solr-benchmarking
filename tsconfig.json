@@ -10,7 +10,7 @@
     "resolveJsonModule": true,
     "declaration": false,
     "noEmit": true,
-    "types": ["k6"],
+    "types": ["k6", "node"],
     "lib": ["ES2020", "dom"]
   },
   "include": ["src/**/*.ts"],
