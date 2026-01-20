@@ -25,6 +25,9 @@ k6 run \
   src/solr-benchmark.ts
 
 # Normalize datetime ranges in queries to match collection's actual date range
+npm run normalize -- --query-file ./data/queries.json
+
+# Or with custom Solr URL
 npm run normalize -- --solr-url http://localhost:8983/solr/collection1 --query-file ./data/queries.json
 
 # Export queries from Elasticsearch logs (ES_URL from .env, default query file)
@@ -32,6 +35,9 @@ npm run export-es -- --limit 100
 
 # Or specify custom options
 npm run export-es -- --es-url http://localhost:9200/my-logs --query-file ./custom-query.json --limit 100 --output ./data/queries.json
+
+# Export from Elasticsearch and normalize in one command (uses SOLR_URL and ES_URL from .env)
+npm run export-and-normalize -- --limit 100 --fl field1,field2
 
 # Install dependencies (TypeScript types, dotenv-cli)
 npm install
@@ -73,10 +79,12 @@ K6 benchmark script that:
 
 Node.js CLI tool (run via `tsx`) that normalizes datetime ranges in query files:
 
-1. Parses ISO8601 dates and Solr NOW expressions from queries
-2. Queries Solr for actual min/max dates of referenced fields
-3. Generates random dates within valid range, preserving original duration
-4. Outputs normalized query file for benchmarking against different data sets
+1. Reads Solr URL from `SOLR_URL` environment variable (or `--solr-url` flag)
+2. Parses ISO8601 dates and Solr NOW expressions from queries
+3. Queries Solr for actual min/max dates of referenced fields
+4. Generates random dates within valid range, preserving original duration
+5. Optionally sets field list (fl parameter) for all queries
+6. Outputs normalized query file for benchmarking against different data sets
 
 ### Export from Elasticsearch Script (`src/export-from-elasticsearch.ts`)
 
@@ -94,6 +102,22 @@ Required Elasticsearch log fields:
 - `request_handler`: Solr request handler path (e.g., `/select`)
 
 Default query file location: `./export-query.json` (create this file with your ES query, see `examples/elasticsearch-query-example.json` for format)
+
+### Combined Export and Normalize Workflow
+
+For convenience, use the `export-and-normalize` script to export from Elasticsearch and normalize in one command:
+
+```bash
+npm run export-and-normalize -- --limit 100 --fl field1,field2
+```
+
+This script:
+1. Runs `export-es` to fetch queries from Elasticsearch (using `ES_URL` from `.env`)
+2. Exports to `./data/queries.json` (default output)
+3. Runs `normalize` on the exported queries (using `SOLR_URL` from `.env`)
+4. Outputs normalized queries to `./data/queries-normalized.json`
+
+**Requirements**: Set both `ES_URL` and `SOLR_URL` in your `.env` file before using this script.
 
 ## Query Format
 

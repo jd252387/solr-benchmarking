@@ -116,6 +116,27 @@ The script will:
 5. Extract the `_id` from each log entry as the query identifier
 6. Export to the standard query format used by this tool
 
+### Combined Export and Normalize
+
+For a complete workflow, use the combined script to export from Elasticsearch and normalize in one command:
+
+```bash
+# Export and normalize queries in one step
+npm run export-and-normalize -- --limit 100 --fl field1,field2
+```
+
+This will:
+1. Export queries from Elasticsearch (using `ES_URL` from `.env`)
+2. Save to `./data/queries.json`
+3. Normalize datetime ranges (using `SOLR_URL` from `.env`)
+4. Apply field list if specified
+5. Save normalized queries to `./data/queries-normalized.json`
+
+**Prerequisites:**
+- Set `ES_URL` in `.env` (e.g., `http://localhost:9200/solr-logs`)
+- Set `SOLR_URL` in `.env` (e.g., `http://localhost:8983/solr/collection1`)
+- Create `./export-query.json` with your Elasticsearch query
+
 ## Configuration Options
 
 Configuration is done via environment variables passed to K6:
