@@ -27,8 +27,11 @@ k6 run \
 # Normalize datetime ranges in queries to match collection's actual date range
 npm run normalize -- --solr-url http://localhost:8983/solr/collection1 --query-file ./data/queries.json
 
-# Export queries from Elasticsearch logs
-npm run export-es -- --es-url http://localhost:9200/my-logs --query-file ./examples/elasticsearch-query-example.json --limit 100 --output ./data/queries.json
+# Export queries from Elasticsearch logs (ES_URL from .env, default query file)
+npm run export-es -- --limit 100
+
+# Or specify custom options
+npm run export-es -- --es-url http://localhost:9200/my-logs --query-file ./custom-query.json --limit 100 --output ./data/queries.json
 
 # Install dependencies (TypeScript types, dotenv-cli)
 npm install
@@ -48,6 +51,7 @@ cp .env.example .env
 |----------|---------|-------------|
 | `SOLR_URL` | `http://localhost:8983/solr/collection1` | Solr base URL including collection |
 | `QUERY_FILE` | `./data/queries.json` | Path to query JSON file |
+| `ES_URL` | `http://localhost:9200/solr-logs` | Elasticsearch URL for query export (format: http://host:port/index) |
 | `VUS` | `10` | Number of virtual users |
 | `THINK_TIME` | `0.5` | Seconds between requests |
 | `UNIQUE_ID_FIELD` | `id` | Field name containing unique document ID for results output |
@@ -78,15 +82,18 @@ Node.js CLI tool (run via `tsx`) that normalizes datetime ranges in query files:
 
 Node.js CLI tool (run via `tsx`) that exports Solr queries from Elasticsearch logs:
 
-1. Reads an Elasticsearch query from a JSON file (see `examples/elasticsearch-query-example.json`)
-2. Fetches logs from Elasticsearch that contain Solr query information
-3. Extracts and URL-decodes the `param.json.val` field (Solr JSON DSL queries)
-4. Exports queries in the format expected by normalize and benchmark scripts
-5. Uses Elasticsearch document `_id` as the query identifier
+1. Reads Elasticsearch URL from `ES_URL` environment variable (or `--es-url` flag)
+2. Reads query definition from `./export-query.json` by default (or `--query-file` flag)
+3. Fetches logs from Elasticsearch using scroll API for efficient bulk retrieval
+4. Extracts and URL-decodes the `param.json.val` field (Solr JSON DSL queries)
+5. Exports queries in the format expected by normalize and benchmark scripts
+6. Uses Elasticsearch document `_id` as the query identifier
 
 Required Elasticsearch log fields:
 - `param.json.val`: URL-encoded Solr JSON DSL query (spaces as + symbols)
 - `request_handler`: Solr request handler path (e.g., `/select`)
+
+Default query file location: `./export-query.json` (create this file with your ES query, see `examples/elasticsearch-query-example.json` for format)
 
 ## Query Format
 

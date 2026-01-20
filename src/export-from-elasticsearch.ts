@@ -1,9 +1,13 @@
 #!/usr/bin/env npx tsx
 
+import { config } from "dotenv";
 import { program } from "commander";
 import { readFileSync, writeFileSync } from "fs";
 import { resolve } from "path";
 import { Client } from "@elastic/elasticsearch";
+
+// Load environment variables from .env file
+config();
 
 interface ElasticsearchHit {
   _id: string;
@@ -238,13 +242,14 @@ async function main() {
     .description(
       "Export Solr queries from Elasticsearch logs to a format compatible with the benchmark and normalize scripts"
     )
-    .requiredOption(
+    .option(
       "--es-url <url>",
-      "Elasticsearch base URL (e.g., http://localhost:9200/my-index)"
+      "Elasticsearch base URL (e.g., http://localhost:9200/my-index). Defaults to ES_URL from .env"
     )
-    .requiredOption(
+    .option(
       "--query-file <path>",
-      "Path to Elasticsearch query JSON file"
+      "Path to Elasticsearch query JSON file",
+      "./export-query.json"
     )
     .requiredOption(
       "--limit <number>",
@@ -264,11 +269,20 @@ async function main() {
     .parse();
 
   const options = program.opts<{
-    esUrl: string;
+    esUrl?: string;
     queryFile: string;
     limit: number;
     output?: string;
   }>();
+
+  // Get ES URL from CLI argument or environment variable
+  const esUrl = options.esUrl || process.env.ES_URL;
+  if (!esUrl) {
+    console.error(
+      "Error: Elasticsearch URL is required. Provide it via --es-url or set ES_URL in .env file"
+    );
+    process.exit(1);
+  }
 
   // Resolve paths
   const queryFilePath = resolve(options.queryFile);
@@ -277,7 +291,7 @@ async function main() {
   try {
     // Fetch and transform queries
     const queries = await fetchQueriesFromElasticsearch(
-      options.esUrl,
+      esUrl,
       queryFilePath,
       options.limit
     );

@@ -85,12 +85,21 @@ See `examples/sample-queries.json` for more examples.
 
 ### Exporting Queries from Elasticsearch Logs
 
-If you have Solr query logs stored in Elasticsearch, you can export them directly using the export script:
+If you have Solr query logs stored in Elasticsearch, you can export them directly using the export script.
 
+**Setup:**
+1. Set `ES_URL` in your `.env` file (e.g., `ES_URL=http://localhost:9200/solr-logs`)
+2. Create `./export-query.json` with your Elasticsearch query (see `examples/elasticsearch-query-example.json`)
+
+**Usage:**
 ```bash
+# Export 100 queries using defaults from .env
+npm run export-es -- --limit 100
+
+# Or override with command-line options
 npm run export-es -- \
-  --es-url http://localhost:9200/solr-logs \
-  --query-file ./examples/elasticsearch-query-example.json \
+  --es-url http://localhost:9200/custom-index \
+  --query-file ./custom-query.json \
   --limit 100 \
   --output ./data/queries.json
 ```
@@ -100,12 +109,12 @@ npm run export-es -- \
 - `request_handler` - Solr request handler path
 
 The script will:
-1. Execute your Elasticsearch query to find Solr query logs
-2. URL-decode the queries (handling `+` as spaces)
-3. Extract the `_id` from each log entry as the query identifier
-4. Export to the standard query format used by this tool
-
-See `examples/elasticsearch-query-example.json` for an example Elasticsearch query.
+1. Read ES URL from `.env` file (ES_URL) or `--es-url` flag
+2. Read query from `./export-query.json` or `--query-file` flag
+3. Use scroll API to efficiently fetch documents in batches
+4. URL-decode the queries (handling `+` as spaces)
+5. Extract the `_id` from each log entry as the query identifier
+6. Export to the standard query format used by this tool
 
 ## Configuration Options
 
