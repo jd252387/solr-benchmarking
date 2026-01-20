@@ -83,6 +83,60 @@ Create your query file at `./data/queries.json`:
 
 See `examples/sample-queries.json` for more examples.
 
+### Exporting Queries from Elasticsearch Logs
+
+If you have Solr query logs stored in Elasticsearch, you can export them directly using the export script.
+
+**Setup:**
+1. Set `ES_URL` in your `.env` file (e.g., `ES_URL=http://localhost:9200/solr-logs`)
+2. Create `./export-query.json` with your Elasticsearch query (see `examples/elasticsearch-query-example.json`)
+
+**Usage:**
+```bash
+# Export 100 queries using defaults from .env
+npm run export-es -- --limit 100
+
+# Or override with command-line options
+npm run export-es -- \
+  --es-url http://localhost:9200/custom-index \
+  --query-file ./custom-query.json \
+  --limit 100 \
+  --output ./data/queries.json
+```
+
+**Required Elasticsearch log fields:**
+- `param.json.val` - URL-encoded Solr JSON DSL query
+- `request_handler` - Solr request handler path
+
+The script will:
+1. Read ES URL from `.env` file (ES_URL) or `--es-url` flag
+2. Read query from `./export-query.json` or `--query-file` flag
+3. Use scroll API to efficiently fetch documents in batches
+4. URL-decode the queries (handling `+` as spaces)
+5. Extract the `_id` from each log entry as the query identifier
+6. Export to the standard query format used by this tool
+
+### Combined Export and Normalize
+
+For a complete workflow, use the combined script to export from Elasticsearch and normalize in one command:
+
+```bash
+# Export and normalize queries in one step
+npm run export-and-normalize -- --limit 100 --fl field1,field2
+```
+
+This will:
+1. Export queries from Elasticsearch (using `ES_URL` from `.env`)
+2. Save to `./data/queries.json`
+3. Normalize datetime ranges (using `SOLR_URL` from `.env`)
+4. Apply field list if specified
+5. Save normalized queries to `./data/queries-normalized.json`
+
+**Prerequisites:**
+- Set `ES_URL` in `.env` (e.g., `http://localhost:9200/solr-logs`)
+- Set `SOLR_URL` in `.env` (e.g., `http://localhost:8983/solr/collection1`)
+- Create `./export-query.json` with your Elasticsearch query
+
 ## Configuration Options
 
 Configuration is done via environment variables passed to K6:

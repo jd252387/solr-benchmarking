@@ -1,5 +1,6 @@
 #!/usr/bin/env npx tsx
 
+import { config } from "dotenv";
 import { program } from "commander";
 import { readFileSync, writeFileSync } from "fs";
 import { resolve, dirname, basename, extname, join } from "path";
@@ -9,6 +10,9 @@ import {
   addMilliseconds,
   formatISO,
 } from "date-fns";
+
+// Load environment variables from .env file
+config();
 
 // Regex patterns
 const RANGE_PATTERN = /(\w+):\[([^\]]+)\s+TO\s+([^\]]+)\]/g;
@@ -357,9 +361,9 @@ async function main() {
     .description(
       "Normalize datetime queries in Solr query files by replacing dates with random values within the collection's actual range"
     )
-    .requiredOption(
+    .option(
       "--solr-url <url>",
-      "Solr base URL including collection (e.g., http://localhost:8983/solr/collection1)"
+      "Solr base URL including collection (e.g., http://localhost:8983/solr/collection1). Defaults to SOLR_URL from .env"
     )
     .requiredOption("--query-file <path>", "Path to query JSON file")
     .option(
@@ -371,12 +375,21 @@ async function main() {
     .parse();
 
   const options = program.opts<{
-    solrUrl: string;
+    solrUrl?: string;
     queryFile: string;
     output?: string;
     dryRun: boolean;
     fl?: string;
   }>();
+
+  // Get Solr URL from CLI argument or environment variable
+  const solrUrl = options.solrUrl || process.env.SOLR_URL;
+  if (!solrUrl) {
+    console.error(
+      "Error: Solr URL is required. Provide it via --solr-url or set SOLR_URL in .env file"
+    );
+    process.exit(1);
+  }
 
   // Resolve paths
   const queryFilePath = resolve(options.queryFile);
@@ -434,11 +447,11 @@ async function main() {
   console.log(`Unique datetime fields: ${uniqueFields.join(", ")}`);
 
   // Query Solr for stats on each field
-  console.log(`\nQuerying Solr at ${options.solrUrl} for field stats...`);
+  console.log(`\nQuerying Solr at ${solrUrl} for field stats...`);
   const fieldStatsMap = new Map<string, FieldStats>();
 
   for (const field of uniqueFields) {
-    const stats = await getFieldStats(options.solrUrl, field);
+    const stats = await getFieldStats(solrUrl, field);
     if (stats) {
       fieldStatsMap.set(field, stats);
       console.log(
