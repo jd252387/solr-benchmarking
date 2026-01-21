@@ -180,8 +180,12 @@ async function fetchQueriesFromElasticsearch(
 
     // Continue scrolling until we have enough queries or run out of results
     while (queries.length < limit && hits.length > 0) {
+      if (!scrollId) {
+        throw new Error("Scroll ID is missing");
+      }
+
       const scrollResponse = await client.scroll({
-        scroll_id: scrollId!,
+        scroll_id: scrollId,
         scroll: "1m",
       });
 
@@ -238,7 +242,7 @@ async function fetchQueriesFromElasticsearch(
     if (scrollId) {
       try {
         await client.clearScroll({ scroll_id: scrollId });
-      } catch (error) {
+      } catch (_error) {
         // Ignore errors when clearing scroll
         console.warn("Warning: Failed to clear scroll context");
       }
@@ -269,7 +273,7 @@ async function main() {
       "Number of queries to export",
       (value) => {
         const parsed = parseInt(value, 10);
-        if (isNaN(parsed) || parsed < 1) {
+        if (Number.isNaN(parsed) || parsed < 1) {
           throw new Error("Limit must be a positive integer");
         }
         return parsed;

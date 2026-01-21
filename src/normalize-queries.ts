@@ -78,7 +78,7 @@ function parseDatetime(dateStr: string, referenceDate: Date = new Date()): Date 
 
   // Try parsing as ISO anyway
   const parsed = parseISO(dateStr);
-  if (!isNaN(parsed.getTime())) {
+  if (!Number.isNaN(parsed.getTime())) {
     return parsed;
   }
 
@@ -215,7 +215,8 @@ function findDatetimeRanges(value: unknown): DatetimeRange[] {
   if (typeof value === "string") {
     const regex = new RegExp(RANGE_PATTERN.source, "g");
     let match: RegExpExecArray | null;
-    while ((match = regex.exec(value)) !== null) {
+    match = regex.exec(value);
+    while (match !== null) {
       const [fullMatch, field, startDate, endDate] = match;
 
       // Skip if BOTH are wildcards (nothing to normalize)
@@ -242,6 +243,7 @@ function findDatetimeRanges(value: unknown): DatetimeRange[] {
           endIsWildcard,
         });
       }
+      match = regex.exec(value);
     }
   } else if (Array.isArray(value)) {
     for (const item of value) {
@@ -264,8 +266,8 @@ function findExactDateMatches(value: unknown): ExactDateMatch[] {
 
   if (typeof value === "string") {
     const regex = new RegExp(EXACT_MATCH_PATTERN.source, "g");
-    let match: RegExpExecArray | null;
-    while ((match = regex.exec(value)) !== null) {
+    let match: RegExpExecArray | null = regex.exec(value);
+    while (match !== null) {
       const [fullMatch, field, dateValue] = match;
 
       // Check if the value is a parseable date (ISO8601 or NOW expression)
@@ -279,6 +281,7 @@ function findExactDateMatches(value: unknown): ExactDateMatch[] {
           originalString: fullMatch,
         });
       }
+      match = regex.exec(value);
     }
   } else if (Array.isArray(value)) {
     for (const item of value) {
