@@ -16,6 +16,7 @@ config();
 
 // Regex patterns
 const RANGE_PATTERN = /(\w+):\[([^\]]+)\s+TO\s+([^\]]+)\]/g;
+const EXACT_MATCH_PATTERN = /(\w+):"([^"]+)"/g;
 const ISO8601_PATTERN =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z?$/;
 const NOW_PATTERN = /^NOW(?:\/[A-Z]+)?(?:[+-]\d+[A-Z]+(?:\/[A-Z]+)?)*$/;
@@ -25,11 +26,20 @@ interface DatetimeRange {
   startDate: string;
   endDate: string;
   originalString: string;
+  startIsWildcard: boolean;
+  endIsWildcard: boolean;
+}
+
+interface ExactDateMatch {
+  field: string;
+  dateValue: string;
+  originalString: string;
 }
 
 interface FieldStats {
   min: Date;
   max: Date;
+  mean: Date;
 }
 
 interface SolrStatsResponse {
@@ -41,6 +51,7 @@ interface SolrStatsResponse {
       [field: string]: {
         min?: string;
         max?: string;
+        mean?: string;
       };
     };
   };
@@ -202,25 +213,34 @@ function findDatetimeRanges(value: unknown): DatetimeRange[] {
   const ranges: DatetimeRange[] = [];
 
   if (typeof value === "string") {
-    let match;
     const regex = new RegExp(RANGE_PATTERN.source, "g");
+    let match: RegExpExecArray | null;
     while ((match = regex.exec(value)) !== null) {
       const [fullMatch, field, startDate, endDate] = match;
-      // Only process if both dates are parseable (not wildcards)
-      if (!(startDate !== "*" && endDate !== "*")) {
-        const isStartParseable =
-          ISO8601_PATTERN.test(startDate) || NOW_PATTERN.test(startDate);
-        const isEndParseable =
-          ISO8601_PATTERN.test(endDate) || NOW_PATTERN.test(endDate);
 
-        if (isStartParseable || isEndParseable) {
-          ranges.push({
-            field,
-            startDate,
-            endDate,
-            originalString: fullMatch,
-          });
-        }
+      // Skip if BOTH are wildcards (nothing to normalize)
+      if (startDate === "*" && endDate === "*") {
+        continue;
+      }
+
+      const startIsWildcard = startDate === "*";
+      const endIsWildcard = endDate === "*";
+
+      // Check if parseable (wildcards count as parseable for our purposes)
+      const isStartParseable =
+        startIsWildcard || ISO8601_PATTERN.test(startDate) || NOW_PATTERN.test(startDate);
+      const isEndParseable =
+        endIsWildcard || ISO8601_PATTERN.test(endDate) || NOW_PATTERN.test(endDate);
+
+      if (isStartParseable && isEndParseable) {
+        ranges.push({
+          field,
+          startDate,
+          endDate,
+          originalString: fullMatch,
+          startIsWildcard,
+          endIsWildcard,
+        });
       }
     }
   } else if (Array.isArray(value)) {
@@ -237,6 +257,60 @@ function findDatetimeRanges(value: unknown): DatetimeRange[] {
 }
 
 /**
+ * Recursively find all exact-match date patterns in a value
+ */
+function findExactDateMatches(value: unknown): ExactDateMatch[] {
+  const matches: ExactDateMatch[] = [];
+
+  if (typeof value === "string") {
+    const regex = new RegExp(EXACT_MATCH_PATTERN.source, "g");
+    let match: RegExpExecArray | null;
+    while ((match = regex.exec(value)) !== null) {
+      const [fullMatch, field, dateValue] = match;
+
+      // Check if the value is a parseable date (ISO8601 or NOW expression)
+      const isParseable =
+        ISO8601_PATTERN.test(dateValue) || NOW_PATTERN.test(dateValue);
+
+      if (isParseable) {
+        matches.push({
+          field,
+          dateValue,
+          originalString: fullMatch,
+        });
+      }
+    }
+  } else if (Array.isArray(value)) {
+    for (const item of value) {
+      matches.push(...findExactDateMatches(item));
+    }
+  } else if (value !== null && typeof value === "object") {
+    for (const key of Object.keys(value)) {
+      matches.push(...findExactDateMatches((value as Record<string, unknown>)[key]));
+    }
+  }
+
+  return matches;
+}
+
+/**
+ * Build fetch headers with optional basic auth
+ */
+function buildFetchHeaders(): HeadersInit {
+  const headers: HeadersInit = {};
+
+  const solrUsername = process.env.SOLR_USERNAME;
+  const solrPassword = process.env.SOLR_PASSWORD;
+
+  if (solrUsername && solrPassword) {
+    const credentials = Buffer.from(`${solrUsername}:${solrPassword}`).toString("base64");
+    headers.Authorization = `Basic ${credentials}`;
+  }
+
+  return headers;
+}
+
+/**
  * Query Solr for min/max stats of a datetime field
  */
 async function getFieldStats(
@@ -247,11 +321,13 @@ async function getFieldStats(
   statsUrl.searchParams.set("q", "*:*");
   statsUrl.searchParams.set("rows", "0");
   statsUrl.searchParams.set("stats", "true");
-  statsUrl.searchParams.set("stats.field", `{!min=true max=true}${field}`);
+  statsUrl.searchParams.set("stats.field", `{!min=true max=true mean=true}${field}`);
   statsUrl.searchParams.set("wt", "json");
 
   try {
-    const response = await fetch(statsUrl.toString());
+    const response = await fetch(statsUrl.toString(), {
+      headers: buildFetchHeaders(),
+    });
     if (!response.ok) {
       console.warn(
         `Warning: Failed to get stats for field "${field}": ${response.status} ${response.statusText}`
@@ -262,9 +338,9 @@ async function getFieldStats(
     const data: SolrStatsResponse = await response.json();
     const fieldStats = data.stats?.stats_fields?.[field];
 
-    if (!fieldStats?.min || !fieldStats?.max) {
+    if (!fieldStats?.min || !fieldStats?.max || !fieldStats?.mean) {
       console.warn(
-        `Warning: No min/max stats available for field "${field}". Field may not exist or have no values.`
+        `Warning: No min/max/mean stats available for field "${field}". Field may not exist or have no values.`
       );
       return null;
     }
@@ -272,6 +348,7 @@ async function getFieldStats(
     return {
       min: parseISO(fieldStats.min),
       max: parseISO(fieldStats.max),
+      mean: parseISO(fieldStats.mean),
     };
   } catch (error) {
     console.warn(
@@ -283,12 +360,28 @@ async function getFieldStats(
 }
 
 /**
- * Generate a random date within a range
+ * Generate a normally-distributed random date centered on the mean
+ * Uses Box-Muller transform; stddev = 6 months / 3 so ~99.7% falls within ±6 months of mean
  */
-function randomDateInRange(min: Date, max: Date): Date {
-  const minTime = min.getTime();
-  const maxTime = max.getTime();
-  const randomTime = minTime + Math.random() * (maxTime - minTime);
+function normalRandomDateAroundMean(stats: FieldStats): Date {
+  // Box-Muller transform for normal distribution
+  const u1 = Math.random();
+  const u2 = Math.random();
+  const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+
+  const minTime = stats.min.getTime();
+  const maxTime = stats.max.getTime();
+  const meanTime = stats.mean.getTime();
+
+  // Maximum deviation is 6 months (~182 days in milliseconds)
+  // stddev = maxDeviation / 3 so 99.7% of values fall within ±6 months
+  const maxDeviationMs = 6 * 30 * 24 * 60 * 60 * 1000; // ~6 months
+  const stddev = maxDeviationMs / 3;
+
+  let randomTime = meanTime + z * stddev;
+  // Clamp to valid range (in case mean is near min/max)
+  randomTime = Math.max(minTime, Math.min(maxTime, randomTime));
+
   return new Date(randomTime);
 }
 
@@ -353,6 +446,25 @@ function setFieldList(queries: unknown[], fl: string): unknown[] {
 }
 
 /**
+ * Set the number of rows (limit) in all queries
+ */
+function setRows(queries: unknown[], rows: number): unknown[] {
+  return queries.map(query => {
+    if (query && typeof query === 'object' && 'json' in query) {
+      const q = query as { json: Record<string, unknown> };
+      return {
+        ...q,
+        json: {
+          ...q.json,
+          limit: rows
+        }
+      };
+    }
+    return query;
+  });
+}
+
+/**
  * Main function
  */
 async function main() {
@@ -372,6 +484,7 @@ async function main() {
     )
     .option("--dry-run", "Show changes without writing", false)
     .option("--fl <fields>", "Field list to set in all queries (comma-separated)")
+    .option("--rows <number>", "Number of rows to fetch in all queries", parseInt)
     .parse();
 
   const options = program.opts<{
@@ -380,6 +493,7 @@ async function main() {
     output?: string;
     dryRun: boolean;
     fl?: string;
+    rows?: number;
   }>();
 
   // Get Solr URL from CLI argument or environment variable
@@ -389,6 +503,13 @@ async function main() {
       "Error: Solr URL is required. Provide it via --solr-url or set SOLR_URL in .env file"
     );
     process.exit(1);
+  }
+
+  // Log if basic auth is configured
+  const solrUsername = process.env.SOLR_USERNAME;
+  const solrPassword = process.env.SOLR_PASSWORD;
+  if (solrUsername && solrPassword) {
+    console.log(`Using basic auth for Solr (user: ${solrUsername})`);
   }
 
   // Resolve paths
@@ -431,8 +552,14 @@ async function main() {
     allRanges.push(...findDatetimeRanges(query));
   }
 
-  if (allRanges.length === 0) {
-    console.warn("Warning: No datetime ranges found in queries");
+  // Find all exact-match dates
+  const allExactMatches: ExactDateMatch[] = [];
+  for (const query of queries) {
+    allExactMatches.push(...findExactDateMatches(query));
+  }
+
+  if (allRanges.length === 0 && allExactMatches.length === 0) {
+    console.warn("Warning: No datetime ranges or exact-match dates found in queries");
     if (!options.dryRun) {
       writeFileSync(outputPath, JSON.stringify(queries, null, 2));
       console.log(`Wrote unchanged queries to ${outputPath}`);
@@ -441,9 +568,15 @@ async function main() {
   }
 
   console.log(`Found ${allRanges.length} datetime range(s)`);
+  console.log(`Found ${allExactMatches.length} exact-match date(s)`);
 
-  // Get unique field names
-  const uniqueFields = [...new Set(allRanges.map((r) => r.field))];
+  // Get unique field names from both ranges and exact matches
+  const uniqueFields = [
+    ...new Set([
+      ...allRanges.map((r) => r.field),
+      ...allExactMatches.map((m) => m.field),
+    ]),
+  ];
   console.log(`Unique datetime fields: ${uniqueFields.join(", ")}`);
 
   // Query Solr for stats on each field
@@ -455,7 +588,7 @@ async function main() {
     if (stats) {
       fieldStatsMap.set(field, stats);
       console.log(
-        `  ${field}: ${formatDatetime(stats.min)} to ${formatDatetime(stats.max)}`
+        `  ${field}: min=${formatDatetime(stats.min)}, max=${formatDatetime(stats.max)}, mean=${formatDatetime(stats.mean)}`
       );
     }
   }
@@ -479,28 +612,45 @@ async function main() {
     }
 
     try {
-      // Parse original dates
-      const originalStart = parseDatetime(range.startDate, referenceDate);
-      const originalEnd = parseDatetime(range.endDate, referenceDate);
-      const durationMs = differenceInMilliseconds(originalEnd, originalStart);
+      let newString: string;
 
-      // Calculate available range for new start
-      const availableEndForStart = addMilliseconds(stats.max, -durationMs);
+      if (range.startIsWildcard && !range.endIsWildcard) {
+        // Case B: Start is wildcard, end is concrete
+        // Keep start as *, generate new end using normal distribution
+        const newEnd = normalRandomDateAroundMean(stats);
+        newString = `${range.field}:[* TO ${formatDatetime(newEnd)}]`;
+      } else if (!range.startIsWildcard && range.endIsWildcard) {
+        // Case C: Start is concrete, end is wildcard
+        // Generate new start using normal distribution, keep end as *
+        const newStart = normalRandomDateAroundMean(stats);
+        newString = `${range.field}:[${formatDatetime(newStart)} TO *]`;
+      } else {
+        // Case A: Both dates are concrete (no wildcards)
+        // Generate new start using normal distribution, preserve original duration
+        const originalStart = parseDatetime(range.startDate, referenceDate);
+        const originalEnd = parseDatetime(range.endDate, referenceDate);
+        const durationMs = differenceInMilliseconds(originalEnd, originalStart);
 
-      if (availableEndForStart < stats.min) {
-        console.warn(
-          `Warning: Duration (${durationMs}ms) exceeds available range for field "${range.field}". Clamping to min/max.`
-        );
-        const newString = `${range.field}:[${formatDatetime(stats.min)} TO ${formatDatetime(stats.max)}]`;
-        replacements.push({ original: range.originalString, replacement: newString });
-        continue;
+        // Calculate available range for new start (must leave room for duration)
+        const availableEndForStart = addMilliseconds(stats.max, -durationMs);
+
+        if (availableEndForStart < stats.min) {
+          console.warn(
+            `Warning: Duration (${durationMs}ms) exceeds available range for field "${range.field}". Clamping to min/max.`
+          );
+          newString = `${range.field}:[${formatDatetime(stats.min)} TO ${formatDatetime(stats.max)}]`;
+        } else {
+          // Generate start using normal distribution, but clamped to available range
+          let newStart = normalRandomDateAroundMean(stats);
+          // Ensure start leaves room for duration
+          if (newStart.getTime() > availableEndForStart.getTime()) {
+            newStart = availableEndForStart;
+          }
+          const newEnd = addMilliseconds(newStart, durationMs);
+          newString = `${range.field}:[${formatDatetime(newStart)} TO ${formatDatetime(newEnd)}]`;
+        }
       }
 
-      // Generate random start within valid range
-      const newStart = randomDateInRange(stats.min, availableEndForStart);
-      const newEnd = addMilliseconds(newStart, durationMs);
-
-      const newString = `${range.field}:[${formatDatetime(newStart)} TO ${formatDatetime(newEnd)}]`;
       replacements.push({ original: range.originalString, replacement: newString });
 
       if (options.dryRun) {
@@ -511,6 +661,36 @@ async function main() {
     } catch (error) {
       console.warn(
         `Warning: Failed to process range "${range.originalString}":`,
+        error instanceof Error ? error.message : error
+      );
+    }
+  }
+
+  // Process each exact-match date and create replacements
+  for (const exactMatch of allExactMatches) {
+    const stats = fieldStatsMap.get(exactMatch.field);
+    if (!stats) {
+      console.warn(
+        `Skipping exact match for field "${exactMatch.field}" - no stats available`
+      );
+      continue;
+    }
+
+    try {
+      // Generate a new random date using normal distribution around the mean
+      const newDate = normalRandomDateAroundMean(stats);
+      const newString = `${exactMatch.field}:"${formatDatetime(newDate)}"`;
+
+      replacements.push({ original: exactMatch.originalString, replacement: newString });
+
+      if (options.dryRun) {
+        console.log(`\nWould replace:`);
+        console.log(`  ${exactMatch.originalString}`);
+        console.log(`  -> ${newString}`);
+      }
+    } catch (error) {
+      console.warn(
+        `Warning: Failed to process exact match "${exactMatch.originalString}":`,
         error instanceof Error ? error.message : error
       );
     }
@@ -534,6 +714,14 @@ async function main() {
     }
   }
 
+  // Apply rows (limit) if specified
+  if (options.rows !== undefined) {
+    modifiedQueries = setRows(modifiedQueries, options.rows);
+    if (!options.dryRun) {
+      console.log(`Set rows to ${options.rows} in all queries`);
+    }
+  }
+
   // Output results
   if (options.dryRun) {
     console.log(`\n--- Dry run complete ---`);
@@ -541,6 +729,9 @@ async function main() {
     console.log(`Total replacements: ${replacements.length}`);
     if (options.fl) {
       console.log(`Would set fields to "${options.fl}" in all queries`);
+    }
+    if (options.rows !== undefined) {
+      console.log(`Would set rows to ${options.rows} in all queries`);
     }
   } else {
     writeFileSync(outputPath, JSON.stringify(modifiedQueries, null, 2));

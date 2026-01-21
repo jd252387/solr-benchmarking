@@ -4,7 +4,7 @@
   "description": "K6-based benchmarking tool for Apache Solr",
   "type": "module",
   "scripts": {
-    "test": "dotenv -- k6 run src/solr-benchmark.ts",
+    "test": "dotenv -- k6 run src/solr-benchmark.ts --http-debug",
     "test:results": "dotenv -- k6 run --console-output=reports/k6-console.log src/solr-benchmark.ts && npx tsx scripts/extract-results.ts < reports/k6-console.log > reports/results.txt",
     "normalize": "npx tsx src/normalize-queries.ts -- --query-file ./exporter/formatted_dump.json --fl item_id",
     "extract-results": "npx tsx scripts/extract-results.ts",

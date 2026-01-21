@@ -2,6 +2,7 @@ import http from "k6/http";
 import { check, sleep } from "k6";
 import { Counter, Rate, Trend } from "k6/metrics";
 import { SharedArray } from "k6/data";
+import encoding from 'k6/encoding';
 
 // Types for query structure
 interface SolrQuery {
@@ -35,6 +36,10 @@ const QUERY_FILE = __ENV.QUERY_FILE || "../data/sample-queries.json";
 const VUS = parseInt(__ENV.VUS || "10", 10);
 const THINK_TIME = parseFloat(__ENV.THINK_TIME || "0.5");
 const UNIQUE_ID_FIELD = __ENV.UNIQUE_ID_FIELD || "id";
+const solrUsername = process.env.SOLR_USERNAME;
+const solrPassword = process.env.SOLR_PASSWORD;
+const encodedSolrCredentials = encoding.b64encode(`${solrUsername}:${solrPassword}`);
+console.log(`Extracting Unique ID field: ${UNIQUE_ID_FIELD}`); 
 
 // Log result to console for post-processing extraction
 function logResult(result: QueryResult): void {
@@ -80,6 +85,7 @@ export default function (): void {
   const response = http.post(endpoint, JSON.stringify(query.json), {
     headers: {
       "Content-Type": "application/json",
+      "Authorization": `Basic ${encodedSolrCredentials}`,
     },
     tags: {
       name: `${query.id}`,

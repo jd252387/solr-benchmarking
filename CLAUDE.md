@@ -56,6 +56,8 @@ cp .env.example .env
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `SOLR_URL` | `http://localhost:8983/solr/collection1` | Solr base URL including collection |
+| `SOLR_USERNAME` | (none) | Solr basic auth username (optional) |
+| `SOLR_PASSWORD` | (none) | Solr basic auth password (optional) |
 | `QUERY_FILE` | `./data/queries.json` | Path to query JSON file |
 | `ES_URL` | `http://localhost:9200/solr-logs` | Elasticsearch URL for query export (format: http://host:port/index) |
 | `ES_USERNAME` | (none) | Elasticsearch basic auth username (optional) |
@@ -85,7 +87,7 @@ Node.js CLI tool (run via `tsx`) that normalizes datetime ranges in query files:
 2. Parses ISO8601 dates and Solr NOW expressions from queries
 3. Queries Solr for actual min/max dates of referenced fields
 4. Generates random dates within valid range, preserving original duration
-5. Optionally sets field list (fl parameter) for all queries
+5. Optionally sets field list (fl parameter) and/or rows (limit parameter) for all queries
 6. Outputs normalized query file for benchmarking against different data sets
 
 ### Export from Elasticsearch Script (`src/export-from-elasticsearch.ts`)
@@ -110,7 +112,7 @@ Default query file location: `./export-query.json` (create this file with your E
 For convenience, use the `export-and-normalize` script to export from Elasticsearch and normalize in one command:
 
 ```bash
-npm run export-and-normalize -- --limit 100 --fl field1,field2
+npm run export-and-normalize -- --limit 100 --fl field1,field2 --rows 10
 ```
 
 This script:
@@ -156,3 +158,19 @@ Each query's ID is followed by its result document IDs (one per line), with quer
 
 - `solr_qtime`: p(95) < 1000ms, p(99) < 2000ms
 - `solr_success_rate`: > 95%
+
+## Development Guidelines
+
+**Always verify changes work by running the corresponding npm script.** After making changes to any script, run it to confirm the expected output is produced:
+
+| Script Modified | Verification Command |
+|-----------------|---------------------|
+| `src/normalize-queries.ts` | `npm run normalize -- --query-file ./data/queries.json` |
+| `src/export-from-elasticsearch.ts` | `npm run export-es -- --limit 10` |
+| `src/solr-benchmark.ts` | `npm test` or `k6 run src/solr-benchmark.ts` |
+| `scripts/export-and-normalize.sh` | `npm run export-and-normalize -- --limit 10` |
+
+Check that the script:
+1. Runs without errors
+2. Produces the expected output format
+3. Handles edge cases appropriately (e.g., missing env vars, invalid input)
