@@ -1,9 +1,9 @@
 #!/usr/bin/env npx tsx
 /**
- * Extracts query results from k6 output.
+ * Extracts query results from k6 output and streams them in real-time.
  *
  * Usage:
- *   k6 run src/solr-benchmark.ts 2>&1 | npx tsx scripts/extract-results.ts > reports/results.txt
+ *   k6 run src/solr-benchmark.ts 2>&1 | npx tsx scripts/extract-results.ts
  */
 
 import * as readline from "readline";
@@ -15,27 +15,20 @@ interface QueryResult {
 
 const RESULT_PREFIX = "RESULT::";
 
-function formatResults(queryResults: QueryResult[]): string {
-  // Sort by query ID for consistent ordering
-  const sorted = [...queryResults].sort((a, b) =>
-    a.queryId.localeCompare(b.queryId)
-  );
+function formatResult(result: QueryResult): string {
+  const lines: string[] = [result.queryId];
 
-  const lines: string[] = [];
-  for (const result of sorted) {
-    lines.push(result.queryId);
-    if (result.docIds.length === 0) {
-      lines.push("# NO_RESULTS");
-    } else {
-      lines.push(...result.docIds);
-    }
-    lines.push(""); // Blank line between queries
+  if (result.docIds.length === 0) {
+    lines.push("# NO_RESULTS");
+  } else {
+    lines.push(...result.docIds);
   }
 
+  lines.push(""); // Blank line after each query
   return lines.join("\n");
 }
 
-const results: QueryResult[] = [];
+let resultCount = 0;
 
 const rl = readline.createInterface({
   input: process.stdin,
@@ -48,7 +41,9 @@ rl.on("line", (line: string) => {
     const jsonStr = line.slice(prefixIndex + RESULT_PREFIX.length).trim();
     try {
       const result = JSON.parse(jsonStr) as QueryResult;
-      results.push(result);
+      // Stream result immediately to stdout
+      process.stdout.write(formatResult(result));
+      resultCount++;
     } catch (e) {
       console.error(`Failed to parse result: ${jsonStr}`, e);
     }
@@ -56,9 +51,7 @@ rl.on("line", (line: string) => {
 });
 
 rl.on("close", () => {
-  if (results.length > 0) {
-    console.log(formatResults(results));
-  } else {
+  if (resultCount === 0) {
     console.error("No results found in input");
     process.exit(1);
   }

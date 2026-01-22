@@ -36,8 +36,8 @@ const QUERY_FILE = __ENV.QUERY_FILE || "../data/sample-queries.json";
 const VUS = parseInt(__ENV.VUS || "10", 10);
 const THINK_TIME = parseFloat(__ENV.THINK_TIME || "0.5");
 const UNIQUE_ID_FIELD = __ENV.UNIQUE_ID_FIELD || "id";
-const solrUsername = process.env.SOLR_USERNAME;
-const solrPassword = process.env.SOLR_PASSWORD;
+const solrUsername = __ENV.SOLR_USERNAME;
+const solrPassword = __ENV.SOLR_PASSWORD;
 const encodedSolrCredentials = encoding.b64encode(`${solrUsername}:${solrPassword}`);
 console.log(`Extracting Unique ID field: ${UNIQUE_ID_FIELD}`); 
 
