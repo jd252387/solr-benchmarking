@@ -8,7 +8,6 @@ import {
   parseISO,
   differenceInMilliseconds,
   addMilliseconds,
-  formatISO,
 } from "date-fns";
 
 // Load environment variables from .env file
@@ -392,7 +391,7 @@ function normalRandomDateAroundMean(stats: FieldStats): Date {
  * Format a Date to ISO8601 string with milliseconds
  */
 function formatDatetime(date: Date): string {
-  return formatISO(date, { format: "extended" }).replace("+00:00", "Z");
+  return date.toISOString();
 }
 
 /**
