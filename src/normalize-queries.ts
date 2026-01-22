@@ -738,7 +738,7 @@ async function main() {
     }
   } else {
     writeFileSync(outputPath, JSON.stringify(modifiedQueries, null, 2));
-    console.log(`\nWrote ${replacements.length} normalized queries to ${outputPath}`);
+    console.log(`\nWrote ${queries.length} normalized queries to ${outputPath}`);
   }
 }
 
