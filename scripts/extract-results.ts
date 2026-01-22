@@ -4,9 +4,12 @@
  *
  * Usage:
  *   k6 run src/solr-benchmark.ts 2>&1 | npx tsx scripts/extract-results.ts
+ *   k6 run src/solr-benchmark.ts 2>&1 | npx tsx scripts/extract-results.ts --output reports/results.txt
  */
 
-import * as readline from "readline";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import * as readline from "node:readline";
 
 interface QueryResult {
   queryId: string;
@@ -14,6 +17,23 @@ interface QueryResult {
 }
 
 const RESULT_PREFIX = "RESULT::";
+
+// Parse --output flag
+function getOutputPath(): string | null {
+  const idx = process.argv.indexOf("--output");
+  if (idx !== -1 && idx + 1 < process.argv.length) {
+    return process.argv[idx + 1];
+  }
+  return null;
+}
+
+const outputPath = getOutputPath();
+let outputStream: fs.WriteStream | null = null;
+
+if (outputPath) {
+  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+  outputStream = fs.createWriteStream(outputPath);
+}
 
 function formatResult(result: QueryResult): string {
   const lines: string[] = [result.queryId];
@@ -41,8 +61,11 @@ rl.on("line", (line: string) => {
     const jsonStr = line.slice(prefixIndex + RESULT_PREFIX.length).trim();
     try {
       const result = JSON.parse(jsonStr) as QueryResult;
-      // Stream result immediately to stdout
-      process.stdout.write(formatResult(result));
+      const formatted = formatResult(result);
+      process.stdout.write(formatted);
+      if (outputStream) {
+        outputStream.write(formatted);
+      }
       resultCount++;
     } catch (e) {
       console.error(`Failed to parse result: ${jsonStr}`, e);
@@ -51,6 +74,9 @@ rl.on("line", (line: string) => {
 });
 
 rl.on("close", () => {
+  if (outputStream) {
+    outputStream.end();
+  }
   if (resultCount === 0) {
     console.error("No results found in input");
     process.exit(1);
