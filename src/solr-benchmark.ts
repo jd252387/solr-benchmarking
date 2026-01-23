@@ -81,8 +81,18 @@ export default function (): void {
   // Build the endpoint URL
   const endpoint = SOLR_URL + query.request_handler;
 
+  // Inject benchID into the params section of the JSON body
+  const queryId = query.id || `query-${queryIndex}`;
+  const body = {
+    ...query.json,
+    params: {
+      ...(query.json.params as Record<string, unknown> | undefined),
+      benchID: queryId,
+    },
+  };
+
   // Send POST request with JSON body
-  const response = http.post(endpoint, JSON.stringify(query.json), {
+  const response = http.post(endpoint, JSON.stringify(body), {
     headers: {
       "Content-Type": "application/json",
       "Authorization": `Basic ${encodedSolrCredentials}`,
@@ -102,7 +112,6 @@ export default function (): void {
     solrSuccessRate.add(false);
     console.error(`Failed to parse response for query ${queryIndex}`);
     // Collect result entry for parse failures
-    const queryId = query.id || `query-${queryIndex}`;
     logResult({ queryId, docIds: [] });
     sleep(THINK_TIME);
     return;
@@ -122,7 +131,6 @@ export default function (): void {
     solrSuccessRate.add(true);
 
     // Collect result document IDs
-    const queryId = query.id || `query-${queryIndex}`;
     const docs = solrResponse.response?.docs || [];
     const docIds = docs.map((doc) => String(doc[UNIQUE_ID_FIELD] || ""));
     logResult({ queryId, docIds });
@@ -131,7 +139,6 @@ export default function (): void {
     solrSuccessRate.add(false);
 
     // Still collect result entry for failed queries
-    const queryId = query.id || `query-${queryIndex}`;
     logResult({ queryId, docIds: [] });
 
     if (solrResponse?.error) {
