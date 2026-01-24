@@ -2,6 +2,7 @@ import http from "k6/http";
 import { check, sleep } from "k6";
 import { Counter, Rate, Trend } from "k6/metrics";
 import { SharedArray } from "k6/data";
+import exec from "k6/execution";
 import encoding from 'k6/encoding';
 
 // Types for query structure
@@ -74,8 +75,8 @@ export const options = {
 };
 
 export default function (): void {
-  // Each iteration runs exactly once, so __ITER maps directly to query index
-  const queryIndex = __ITER ?? 0;
+  // Use global iteration counter to ensure unique query assignment across VUs
+  const queryIndex = exec.scenario.iterationInTest;
   const query = queries[queryIndex];
 
   // Build the endpoint URL
