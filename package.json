@@ -9,7 +9,8 @@
     "normalize": "npx tsx src/normalize-queries.ts --query-file ./data/queries.json --fl item_id --rows 10",
     "extract-results": "npx tsx scripts/extract-results.ts",
     "export-es": "npx tsx src/export-from-elasticsearch.ts --limit 10",
-    "export-and-normalize": "npm run export-es && npm run normalize"
+    "export-and-normalize": "npm run export-es && npm run normalize",
+    "compare-results": "npx tsx scripts/compare-results.ts"
   },
   "keywords": [
     "solr",

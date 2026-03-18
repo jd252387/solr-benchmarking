@@ -214,6 +214,22 @@ The benchmark displays real-time progress and a summary including:
 - Success rate
 - Error count
 
+### Comparing Two Result Sets
+
+Use the compare script to diff two benchmark result directories and print a JSON summary:
+
+```bash
+npm run compare-results -- ./benchmarks/run-a ./benchmarks/run-b
+```
+
+The script expects each directory to contain either `results-sorted.txt` or `results.txt`. The JSON output includes:
+- overall query counts and changed-query percentage
+- counts for queries missing from either run
+- average symmetric diff size, shared result counts, and overlap ratio for changed queries
+- per-query diffs showing which document IDs were unique to each run
+
+This makes it easy to compare two runs in CI or pipe the output into other tools for further analysis.
+
 ### HTML Report
 
 Benchmark runs now require a benchmark name. For example:
