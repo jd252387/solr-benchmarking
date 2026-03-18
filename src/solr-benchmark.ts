@@ -32,6 +32,7 @@ interface QueryResult {
 }
 
 // Environment variables with defaults
+const BENCHMARK_DIR = __ENV.BENCHMARK_DIR || "reports";
 const SOLR_URL = __ENV.SOLR_URL || "http://localhost:8983/solr/collection1";
 const QUERY_FILE = __ENV.QUERY_FILE || "../data/sample-queries.json";
 const VUS = parseInt(__ENV.VUS || "10", 10);
@@ -156,6 +157,6 @@ export default function (): void {
 // K6 summary handler - writes reports
 export function handleSummary(data: object): Record<string, string> {
   return {
-    "reports/summary.json": JSON.stringify(data, null, 2),
+    [`${BENCHMARK_DIR}/summary.json`]: JSON.stringify(data, null, 2),
   };
 }
