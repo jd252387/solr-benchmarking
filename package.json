@@ -4,8 +4,8 @@
   "description": "K6-based benchmarking tool for Apache Solr",
   "type": "module",
   "scripts": {
-    "test": "dotenv -- k6 run src/solr-benchmark.ts --http-debug",
-    "test:results": "dotenv -- k6 run src/solr-benchmark.ts 2>&1 | npx tsx scripts/extract-results.ts --output reports/results.txt && npx tsx scripts/sort-results.ts",
+    "test": "BENCHMARK_MODE=test npx tsx scripts/run-benchmark.ts",
+    "test:results": "BENCHMARK_MODE=test:results npx tsx scripts/run-benchmark.ts",
     "normalize": "npx tsx src/normalize-queries.ts --query-file ./data/queries.json --fl item_id --rows 10",
     "extract-results": "npx tsx scripts/extract-results.ts",
     "export-es": "npx tsx src/export-from-elasticsearch.ts --limit 10",

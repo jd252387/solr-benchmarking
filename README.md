@@ -216,16 +216,18 @@ The benchmark displays real-time progress and a summary including:
 
 ### HTML Report
 
-An HTML report is automatically generated at:
+Benchmark runs now require a benchmark name. For example:
 ```
-./reports/solr-benchmark-<timestamp>.html
+npm run test my-benchmark
+npm run test:results my-benchmark
 ```
 
-### JSON Summary
-
-A JSON summary is saved to:
+The benchmark name becomes the output folder under the project root. For `my-benchmark`, the generated files are:
 ```
-./reports/latest-summary.json
+./my-benchmark/html-report.html
+./my-benchmark/summary.json
+./my-benchmark/results.txt
+./my-benchmark/results-sorted.txt
 ```
 
 ## Interpreting Results

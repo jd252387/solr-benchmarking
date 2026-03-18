@@ -1,9 +1,14 @@
 #!/usr/bin/env npx tsx
 import { readFileSync, writeFileSync } from "fs";
 
-const RESULTS_FILE = "reports/results.txt";
+const resultsFile = process.argv[2];
 
-const content = readFileSync(RESULTS_FILE, "utf-8");
+if (!resultsFile) {
+  console.error("Usage: npx tsx scripts/sort-results.ts <results-file>");
+  process.exit(1);
+}
+
+const content = readFileSync(resultsFile, "utf-8");
 
 // Split into query blocks (separated by blank lines)
 const blocks = content.split(/\n\n/).filter((block) => block.trim() !== "");
@@ -16,4 +21,4 @@ blocks.sort((a, b) => {
 });
 
 // Write back with blank line separators and trailing newline
-writeFileSync(RESULTS_FILE, blocks.join("\n\n") + "\n");
+writeFileSync(resultsFile.replace(/\.txt$/, "-sorted.txt"), blocks.join("\n\n") + "\n");
