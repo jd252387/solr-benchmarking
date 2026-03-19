@@ -226,7 +226,7 @@ K6_INFLUXDB_BUCKET=k6
 K6_INFLUXDB_TOKEN=replace-with-your-influxdb-token
 ```
 
-For example, `npx solr-benchmarking run my_bench` writes:
+For example, `npx solr-benchmarking run my_bench` streams K6's progress, logs, and summary to the console while writing benchmark artifacts to:
 
 - `./my_bench/summary.json`
 - `./my_bench/dashboard.html`

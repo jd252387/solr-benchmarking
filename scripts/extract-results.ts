@@ -56,23 +56,28 @@ const rl = readline.createInterface({
 
 rl.on("line", (line: string) => {
   const prefixIndex = line.indexOf(RESULT_PREFIX);
-  if (prefixIndex !== -1) {
-    const raw = line.slice(prefixIndex + RESULT_PREFIX.length).trim();
-    const jsonEnd = raw.lastIndexOf("}");
-    if (jsonEnd === -1) return;
-    const jsonStr = raw.slice(0, jsonEnd + 1);
-    try {
-      const unescaped = jsonStr.replace(/\\"/g, '"').replace(/\\\\/g, "\\");
-      const result = JSON.parse(unescaped) as QueryResult;
-      const formatted = formatResult(result);
-      process.stdout.write(formatted);
-      if (outputStream) {
-        outputStream.write(formatted);
-      }
-      resultCount++;
-    } catch (e) {
-      console.error(`Failed to parse result: ${jsonStr}`, e);
+  if (prefixIndex === -1) {
+    process.stdout.write(`${line}\n`);
+    return;
+  }
+
+  const raw = line.slice(prefixIndex + RESULT_PREFIX.length).trim();
+  const jsonEnd = raw.lastIndexOf("}");
+  if (jsonEnd === -1) {
+    return;
+  }
+
+  const jsonStr = raw.slice(0, jsonEnd + 1);
+  try {
+    const unescaped = jsonStr.replace(/\\"/g, '"').replace(/\\\\/g, "\\");
+    const result = JSON.parse(unescaped) as QueryResult;
+    const formatted = formatResult(result);
+    if (outputStream) {
+      outputStream.write(formatted);
     }
+    resultCount++;
+  } catch (e) {
+    console.error(`Failed to parse result: ${jsonStr}`, e);
   }
 });
 
