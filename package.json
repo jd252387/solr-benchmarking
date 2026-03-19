@@ -3,14 +3,6 @@
   "version": "1.0.0",
   "description": "K6-based benchmarking tool for Apache Solr",
   "type": "module",
-  "scripts": {
-    "test": "node ./bin/solr-benchmarking.js test",
-    "test:results": "node ./bin/solr-benchmarking.js test:results",
-    "normalize": "node ./bin/solr-benchmarking.js normalize --query-file ./data/queries.json --fl item_id --rows 10",
-    "extract-results": "npx tsx scripts/extract-results.ts",
-    "export-es": "node ./bin/solr-benchmarking.js export --limit 10",
-    "export-and-normalize": "node ./bin/solr-benchmarking.js export-and-normalize --limit 10"
-  },
   "keywords": [
     "solr",
     "benchmark",

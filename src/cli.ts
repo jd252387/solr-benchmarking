@@ -140,21 +140,9 @@ export async function runCli(argv = process.argv): Promise<void> {
         rows: options.rows,
       });
     });
-
+    
   program
-    .command('test')
-    .description('Run the k6 Solr benchmark with HTTP debug enabled')
-    .allowUnknownOption(true)
-    .argument('<benchmarkName>', 'Benchmark name used for the output directory')
-    .argument('[k6Args...]', 'Additional arguments to pass to k6 after the default command')
-    .action((benchmarkName, k6Args = []) => {
-      validateBenchmarkName(benchmarkName);
-      const benchmarkEnv = buildBenchmarkEnv(benchmarkName);
-      process.exit(spawnOrExit('npx', ['dotenv', '--', 'k6', 'run', 'src/solr-benchmark.ts', '--http-debug', ...k6Args], { env: benchmarkEnv }));
-    });
-
-  program
-    .command('test:results')
+    .command('run')
     .description('Run the benchmark, extract result IDs, and sort the output files')
     .allowUnknownOption(true)
     .argument('<benchmarkName>', 'Benchmark name used for the output directory')
@@ -164,7 +152,7 @@ export async function runCli(argv = process.argv): Promise<void> {
       const benchmarkEnv = buildBenchmarkEnv(benchmarkName);
       const benchmarkDir = benchmarkEnv.BENCHMARK_DIR!;
       const resultFile = path.join(benchmarkDir, 'results.txt');
-      const sortedResultFile = path.join(benchmarkDir, 'results.txt-sorted.txt');
+      const sortedResultFile = path.join(benchmarkDir, 'results-sorted.txt');
       const escapedArgs = k6Args.map((arg: string) => JSON.stringify(arg)).join(' ');
       const argSuffix = escapedArgs ? ` ${escapedArgs}` : '';
       const extractCommand = `node --import tsx ./scripts/extract-results.ts --output ${JSON.stringify(resultFile)}`;

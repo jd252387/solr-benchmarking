@@ -59,11 +59,7 @@ npx solr-benchmarking normalize --query-file ./data/queries.json --fl item_id --
 npx solr-benchmarking export-and-normalize --limit 100 --fl item_id --rows 10
 
 # Run the benchmark (artifacts go to ./my_bench/)
-npx solr-benchmarking test my_bench
-
-# Run the benchmark and capture sorted results in ./my_bench/
-npx solr-benchmarking test:results my_bench
-```
+npx solr-benchmarking run my_bench
 
 ## Query File Format
 
@@ -204,9 +200,9 @@ k6 run \
 
 ### Benchmark output directories
 
-The `test` and `test:results` commands now require a benchmark name argument. That name becomes a directory at the project root, and benchmark artifacts are written there.
+The `run` command requires a benchmark name argument. That name becomes a directory at the project root, and benchmark artifacts are written there.
 
-For example, `npx solr-benchmarking test:results my_bench` writes:
+For example, `npx solr-benchmarking run my_bench` writes:
 
 - `./my_bench/summary.json`
 - `./my_bench/dashboard.html`
