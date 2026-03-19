@@ -1,13 +1,14 @@
 #!/usr/bin/env npx tsx
 
 import { config } from "dotenv";
-import { program } from "commander";
+import { Command } from "commander";
 import { readFileSync, writeFileSync } from "fs";
 import { resolve } from "path";
+import { pathToFileURL } from "url";
 import { Client } from "@elastic/elasticsearch";
 
 // Load environment variables from .env file
-config();
+config({ quiet: true });
 
 interface ElasticsearchHit {
   _id: string;
@@ -21,7 +22,7 @@ interface ElasticsearchHit {
   };
 }
 
-interface SolrQuery {
+export interface SolrQuery {
   id: string;
   json: Record<string, unknown>;
   request_handler: string;
@@ -111,7 +112,7 @@ function processHits(
 /**
  * Fetch queries from Elasticsearch using scroll API
  */
-async function fetchQueriesFromElasticsearch(
+export async function fetchQueriesFromElasticsearch(
   esUrl: string,
   queryFile: string,
   limit: number
@@ -253,8 +254,15 @@ async function fetchQueriesFromElasticsearch(
 /**
  * Main function
  */
-async function main() {
-  program
+export interface ExportFromElasticsearchOptions {
+  esUrl?: string;
+  queryFile: string;
+  limit: number;
+  output?: string;
+}
+
+export function createExportFromElasticsearchProgram() {
+  return new Command()
     .name("export-from-elasticsearch")
     .description(
       "Export Solr queries from Elasticsearch logs to a format compatible with the benchmark and normalize scripts"
@@ -282,57 +290,40 @@ async function main() {
     .option(
       "--output <path>",
       "Output file path (defaults to ./data/queries.json)"
-    )
-    .parse();
-
-  const options = program.opts<{
-    esUrl?: string;
-    queryFile: string;
-    limit: number;
-    output?: string;
-  }>();
-
-  // Get ES URL from CLI argument or environment variable
-  const esUrl = options.esUrl || process.env.ES_URL;
-  if (!esUrl) {
-    console.error(
-      "Error: Elasticsearch URL is required. Provide it via --es-url or set ES_URL in .env file"
     );
-    process.exit(1);
-  }
-
-  // Resolve paths
-  const queryFilePath = resolve(options.queryFile);
-  const outputPath = options.output || resolve("./data/queries.json");
-
-  try {
-    // Fetch and transform queries
-    const queries = await fetchQueriesFromElasticsearch(
-      esUrl,
-      queryFilePath,
-      options.limit
-    );
-
-    if (queries.length === 0) {
-      console.error(
-        "Error: No valid queries were extracted from Elasticsearch logs"
-      );
-      process.exit(1);
-    }
-
-    // Write output
-    writeFileSync(outputPath, JSON.stringify(queries, null, 2));
-    console.log(`\nSuccessfully exported ${queries.length} queries to ${outputPath}`);
-  } catch (error) {
-    console.error(
-      "Error:",
-      error instanceof Error ? error.message : error
-    );
-    process.exit(1);
-  }
 }
 
-main().catch((error) => {
-  console.error("Unexpected error:", error);
-  process.exit(1);
-});
+export async function runExportFromElasticsearch(options: ExportFromElasticsearchOptions): Promise<void> {
+  const esUrl = options.esUrl || process.env.ES_URL;
+  if (!esUrl) {
+    throw new Error(
+      "Elasticsearch URL is required. Provide it via --es-url or set ES_URL in .env file"
+    );
+  }
+
+  const queryFilePath = resolve(options.queryFile);
+  const outputPath = options.output || resolve("./data/queries.json");
+  const queries = await fetchQueriesFromElasticsearch(esUrl, queryFilePath, options.limit);
+
+  if (queries.length === 0) {
+    throw new Error("No valid queries were extracted from Elasticsearch logs");
+  }
+
+  writeFileSync(outputPath, JSON.stringify(queries, null, 2));
+  console.log(`
+Successfully exported ${queries.length} queries to ${outputPath}`);
+}
+
+export async function main(argv = process.argv): Promise<void> {
+  const command = createExportFromElasticsearchProgram();
+  command.parse(argv);
+  const options = command.opts<ExportFromElasticsearchOptions>();
+  await runExportFromElasticsearch(options);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((error) => {
+    console.error("Error:", error instanceof Error ? error.message : error);
+    process.exit(1);
+  });
+}

@@ -4,12 +4,12 @@
   "description": "K6-based benchmarking tool for Apache Solr",
   "type": "module",
   "scripts": {
-    "test": "dotenv -- k6 run src/solr-benchmark.ts --http-debug",
-    "test:results": "dotenv -- k6 run src/solr-benchmark.ts 2>&1 | npx tsx scripts/extract-results.ts --output reports/results.txt && npx tsx scripts/sort-results.ts",
-    "normalize": "npx tsx src/normalize-queries.ts --query-file ./data/queries.json --fl item_id --rows 10",
+    "test": "node ./bin/solr-benchmarking.js test",
+    "test:results": "node ./bin/solr-benchmarking.js test:results",
+    "normalize": "node ./bin/solr-benchmarking.js normalize --query-file ./data/queries.json --fl item_id --rows 10",
     "extract-results": "npx tsx scripts/extract-results.ts",
-    "export-es": "npx tsx src/export-from-elasticsearch.ts --limit 10",
-    "export-and-normalize": "npm run export-es && npm run normalize"
+    "export-es": "node ./bin/solr-benchmarking.js export --limit 10",
+    "export-and-normalize": "node ./bin/solr-benchmarking.js export-and-normalize --limit 10"
   },
   "keywords": [
     "solr",
@@ -30,5 +30,8 @@
     "@types/k6": "^1.5.0",
     "@types/node": "^25.0.9",
     "tsx": "^4.0.0"
+  },
+  "bin": {
+    "solr-benchmarking": "./bin/solr-benchmarking.js"
   }
 }

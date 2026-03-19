@@ -4,7 +4,7 @@
  *
  * Usage:
  *   k6 run src/solr-benchmark.ts 2>&1 | npx tsx scripts/extract-results.ts
- *   k6 run src/solr-benchmark.ts 2>&1 | npx tsx scripts/extract-results.ts --output reports/results.txt
+ *   k6 run src/solr-benchmark.ts 2>&1 | npx tsx scripts/extract-results.ts --output my_bench/results.txt
  */
 
 import * as fs from "node:fs";
@@ -18,24 +18,15 @@ interface QueryResult {
 
 const RESULT_PREFIX = "RESULT::";
 
-// Parse --output flag
-function getOutputPath(): string | null {
-  const idx = process.argv.indexOf("--output");
+function getArgValue(flag: string): string | null {
+  const idx = process.argv.indexOf(flag);
   if (idx !== -1 && idx + 1 < process.argv.length) {
     return process.argv[idx + 1];
   }
   return null;
 }
 
-function appendTimestamp(filePath: string): string {
-  const ext = path.extname(filePath);
-  const base = filePath.slice(0, -ext.length || undefined);
-  const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
-  return `${base}-${timestamp}${ext}`;
-}
-
-const rawOutputPath = getOutputPath();
-const outputPath = rawOutputPath ? appendTimestamp(rawOutputPath) : null;
+const outputPath = getArgValue("--output");
 let outputStream: fs.WriteStream | null = null;
 
 if (outputPath) {
