@@ -1,9 +1,11 @@
 #!/usr/bin/env npx tsx
 
 import { config } from "dotenv";
-import { program } from "commander";
+import { Command } from "commander";
 import { readFileSync, writeFileSync } from "fs";
 import { resolve, dirname, basename, extname, join } from "path";
+import { pathToFileURL } from "url";
+import { pathToFileURL } from "url";
 import {
   parseISO,
   differenceInMilliseconds,
@@ -11,7 +13,7 @@ import {
 } from "date-fns";
 
 // Load environment variables from .env file
-config();
+config({ quiet: true });
 
 // Regex patterns
 const RANGE_PATTERN = /(\w+):\[([^\]]+)\s+TO\s+([^\]]+)\]/g;
@@ -469,8 +471,17 @@ function setRows(queries: unknown[], rows: number): unknown[] {
 /**
  * Main function
  */
-async function main() {
-  program
+export interface NormalizeQueriesOptions {
+  solrUrl?: string;
+  queryFile: string;
+  output?: string;
+  dryRun?: boolean;
+  fl?: string;
+  rows?: number;
+}
+
+export function createNormalizeQueriesProgram() {
+  return new Command()
     .name("normalize-queries")
     .description(
       "Normalize datetime queries in Solr query files by replacing dates with random values within the collection's actual range"
@@ -486,35 +497,24 @@ async function main() {
     )
     .option("--dry-run", "Show changes without writing", false)
     .option("--fl <fields>", "Field list to set in all queries (comma-separated)")
-    .option("--rows <number>", "Number of rows to fetch in all queries", parseInt)
-    .parse();
+    .option("--rows <number>", "Number of rows to fetch in all queries", parseInt);
+}
 
-  const options = program.opts<{
-    solrUrl?: string;
-    queryFile: string;
-    output?: string;
-    dryRun: boolean;
-    fl?: string;
-    rows?: number;
-  }>();
-
-  // Get Solr URL from CLI argument or environment variable
+export async function runNormalizeQueries(options: NormalizeQueriesOptions): Promise<void> {
+  const dryRun = options.dryRun ?? false;
   const solrUrl = options.solrUrl || process.env.SOLR_URL;
   if (!solrUrl) {
-    console.error(
-      "Error: Solr URL is required. Provide it via --solr-url or set SOLR_URL in .env file"
+    throw new Error(
+      "Solr URL is required. Provide it via --solr-url or set SOLR_URL in .env file"
     );
-    process.exit(1);
   }
 
-  // Log if basic auth is configured
   const solrUsername = process.env.SOLR_USERNAME;
   const solrPassword = process.env.SOLR_PASSWORD;
   if (solrUsername && solrPassword) {
     console.log(`Using basic auth for Solr (user: ${solrUsername})`);
   }
 
-  // Resolve paths
   const queryFilePath = resolve(options.queryFile);
   const outputPath =
     options.output ||
@@ -523,38 +523,32 @@ async function main() {
       `${basename(queryFilePath, extname(queryFilePath))}-normalized${extname(queryFilePath)}`
     );
 
-  // Read and parse query file
   let queries: unknown[];
   try {
     const content = readFileSync(queryFilePath, "utf-8");
     queries = JSON.parse(content);
     if (!Array.isArray(queries)) {
-      console.error("Error: Query file must contain a JSON array");
-      process.exit(1);
+      throw new Error("Query file must contain a JSON array");
     }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      console.error(`Error: Query file not found: ${queryFilePath}`);
-    } else if (error instanceof SyntaxError) {
-      console.error(`Error: Invalid JSON in query file: ${error.message}`);
-    } else {
-      console.error(
-        `Error reading query file:`,
-        error instanceof Error ? error.message : error
-      );
+      throw new Error(`Query file not found: ${queryFilePath}`);
     }
-    process.exit(1);
+    if (error instanceof SyntaxError) {
+      throw new Error(`Invalid JSON in query file: ${error.message}`);
+    }
+    throw new Error(
+      error instanceof Error ? error.message : `Error reading query file: ${error}`
+    );
   }
 
   console.log(`Loaded ${queries.length} queries from ${queryFilePath}`);
 
-  // Find all datetime ranges
   const allRanges: DatetimeRange[] = [];
   for (const query of queries) {
     allRanges.push(...findDatetimeRanges(query));
   }
 
-  // Find all exact-match dates
   const allExactMatches: ExactDateMatch[] = [];
   for (const query of queries) {
     allExactMatches.push(...findExactDateMatches(query));
@@ -562,7 +556,7 @@ async function main() {
 
   if (allRanges.length === 0 && allExactMatches.length === 0) {
     console.warn("Warning: No datetime ranges or exact-match dates found in queries");
-    if (!options.dryRun) {
+    if (!dryRun) {
       writeFileSync(outputPath, JSON.stringify(queries, null, 2));
       console.log(`Wrote unchanged queries to ${outputPath}`);
     }
@@ -572,7 +566,6 @@ async function main() {
   console.log(`Found ${allRanges.length} datetime range(s)`);
   console.log(`Found ${allExactMatches.length} exact-match date(s)`);
 
-  // Get unique field names from both ranges and exact matches
   const uniqueFields = [
     ...new Set([
       ...allRanges.map((r) => r.field),
@@ -581,8 +574,8 @@ async function main() {
   ];
   console.log(`Unique datetime fields: ${uniqueFields.join(", ")}`);
 
-  // Query Solr for stats on each field
-  console.log(`\nQuerying Solr at ${solrUrl} for field stats...`);
+  console.log(`
+Querying Solr at ${solrUrl} for field stats...`);
   const fieldStatsMap = new Map<string, FieldStats>();
 
   for (const field of uniqueFields) {
@@ -596,20 +589,16 @@ async function main() {
   }
 
   if (fieldStatsMap.size === 0) {
-    console.error("Error: Could not get stats for any datetime fields");
-    process.exit(1);
+    throw new Error("Could not get stats for any datetime fields");
   }
 
-  // Process each range and create replacements
   const replacements: Array<{ original: string; replacement: string }> = [];
   const referenceDate = new Date();
 
   for (const range of allRanges) {
     const stats = fieldStatsMap.get(range.field);
     if (!stats) {
-      console.warn(
-        `Skipping range for field "${range.field}" - no stats available`
-      );
+      console.warn(`Skipping range for field "${range.field}" - no stats available`);
       continue;
     }
 
@@ -617,23 +606,15 @@ async function main() {
       let newString: string;
 
       if (range.startIsWildcard && !range.endIsWildcard) {
-        // Case B: Start is wildcard, end is concrete
-        // Keep start as *, generate new end using normal distribution
         const newEnd = normalRandomDateAroundMean(stats);
         newString = `${range.field}:[* TO ${formatDatetime(newEnd)}]`;
       } else if (!range.startIsWildcard && range.endIsWildcard) {
-        // Case C: Start is concrete, end is wildcard
-        // Generate new start using normal distribution, keep end as *
         const newStart = normalRandomDateAroundMean(stats);
         newString = `${range.field}:[${formatDatetime(newStart)} TO *]`;
       } else {
-        // Case A: Both dates are concrete (no wildcards)
-        // Generate new start using normal distribution, preserve original duration
         const originalStart = parseDatetime(range.startDate, referenceDate);
         const originalEnd = parseDatetime(range.endDate, referenceDate);
         const durationMs = differenceInMilliseconds(originalEnd, originalStart);
-
-        // Calculate available range for new start (must leave room for duration)
         const availableEndForStart = addMilliseconds(stats.max, -durationMs);
 
         if (availableEndForStart < stats.min) {
@@ -642,9 +623,7 @@ async function main() {
           );
           newString = `${range.field}:[${formatDatetime(stats.min)} TO ${formatDatetime(stats.max)}]`;
         } else {
-          // Generate start using normal distribution, but clamped to available range
           let newStart = normalRandomDateAroundMean(stats);
-          // Ensure start leaves room for duration
           if (newStart.getTime() > availableEndForStart.getTime()) {
             newStart = availableEndForStart;
           }
@@ -655,8 +634,9 @@ async function main() {
 
       replacements.push({ original: range.originalString, replacement: newString });
 
-      if (options.dryRun) {
-        console.log(`\nWould replace:`);
+      if (dryRun) {
+        console.log(`
+Would replace:`);
         console.log(`  ${range.originalString}`);
         console.log(`  -> ${newString}`);
       }
@@ -668,25 +648,22 @@ async function main() {
     }
   }
 
-  // Process each exact-match date and create replacements
   for (const exactMatch of allExactMatches) {
     const stats = fieldStatsMap.get(exactMatch.field);
     if (!stats) {
-      console.warn(
-        `Skipping exact match for field "${exactMatch.field}" - no stats available`
-      );
+      console.warn(`Skipping exact match for field "${exactMatch.field}" - no stats available`);
       continue;
     }
 
     try {
-      // Generate a new random date using normal distribution around the mean
       const newDate = normalRandomDateAroundMean(stats);
       const newString = `${exactMatch.field}:"${formatDatetime(newDate)}"`;
 
       replacements.push({ original: exactMatch.originalString, replacement: newString });
 
-      if (options.dryRun) {
-        console.log(`\nWould replace:`);
+      if (dryRun) {
+        console.log(`
+Would replace:`);
         console.log(`  ${exactMatch.originalString}`);
         console.log(`  -> ${newString}`);
       }
@@ -698,35 +675,28 @@ async function main() {
     }
   }
 
-  // Apply replacements
   let modifiedQueries = deepClone(queries);
   for (const { original, replacement } of replacements) {
-    modifiedQueries = replaceInObject(
-      modifiedQueries,
-      original,
-      replacement
-    ) as unknown[];
+    modifiedQueries = replaceInObject(modifiedQueries, original, replacement) as unknown[];
   }
 
-  // Apply field list if specified
   if (options.fl) {
     modifiedQueries = setFieldList(modifiedQueries, options.fl);
-    if (!options.dryRun) {
+    if (!dryRun) {
       console.log(`Set fields to "${options.fl}" in all queries`);
     }
   }
 
-  // Apply rows (limit) if specified
   if (options.rows !== undefined) {
     modifiedQueries = setRows(modifiedQueries, options.rows);
-    if (!options.dryRun) {
+    if (!dryRun) {
       console.log(`Set rows to ${options.rows} in all queries`);
     }
   }
 
-  // Output results
-  if (options.dryRun) {
-    console.log(`\n--- Dry run complete ---`);
+  if (dryRun) {
+    console.log(`
+--- Dry run complete ---`);
     console.log(`Would write to: ${outputPath}`);
     console.log(`Total replacements: ${replacements.length}`);
     if (options.fl) {
@@ -737,11 +707,21 @@ async function main() {
     }
   } else {
     writeFileSync(outputPath, JSON.stringify(modifiedQueries, null, 2));
-    console.log(`\nWrote ${queries.length} normalized queries to ${outputPath}`);
+    console.log(`
+Wrote ${queries.length} normalized queries to ${outputPath}`);
   }
 }
 
-main().catch((error) => {
-  console.error("Unexpected error:", error);
-  process.exit(1);
-});
+export async function main(argv = process.argv): Promise<void> {
+  const command = createNormalizeQueriesProgram();
+  command.parse(argv);
+  const options = command.opts<NormalizeQueriesOptions>();
+  await runNormalizeQueries(options);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((error) => {
+    console.error("Error:", error instanceof Error ? error.message : error);
+    process.exit(1);
+  });
+}
