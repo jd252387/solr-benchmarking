@@ -12,7 +12,7 @@ K6-based benchmarking tool for Apache Solr that reads queries from a JSON file, 
 
 ```bash
 # Run benchmark with defaults (loads config from .env)
-npm test
+npx solr-benchmarking test
 
 # Run benchmark directly with k6
 k6 run src/solr-benchmark.ts
@@ -25,19 +25,19 @@ k6 run \
   src/solr-benchmark.ts
 
 # Normalize datetime ranges in queries to match collection's actual date range
-npm run normalize -- --query-file ./data/queries.json
+npx solr-benchmarking normalize --query-file ./data/queries.json
 
 # Or with custom Solr URL
-npm run normalize -- --solr-url http://localhost:8983/solr/collection1 --query-file ./data/queries.json
+npx solr-benchmarking normalize --solr-url http://localhost:8983/solr/collection1 --query-file ./data/queries.json
 
 # Export queries from Elasticsearch logs (ES_URL from .env, default query file)
-npm run export-es -- --limit 100
+npx solr-benchmarking export --limit 100
 
 # Or specify custom options
-npm run export-es -- --es-url http://localhost:9200/my-logs --query-file ./custom-query.json --limit 100 --output ./data/queries.json
+npx solr-benchmarking export --es-url http://localhost:9200/my-logs --query-file ./custom-query.json --limit 100 --output ./data/queries.json
 
 # Export from Elasticsearch and normalize in one command (uses SOLR_URL and ES_URL from .env)
-npm run export-and-normalize -- --limit 100 --fl field1,field2
+npx solr-benchmarking export-and-normalize --limit 100 --fl field1,field2
 
 # Install dependencies (TypeScript types, dotenv-cli)
 npm install
@@ -112,7 +112,7 @@ Default query file location: `./export-query.json` (create this file with your E
 For convenience, use the `export-and-normalize` script to export from Elasticsearch and normalize in one command:
 
 ```bash
-npm run export-and-normalize -- --limit 100 --fl field1,field2 --rows 10
+npx solr-benchmarking export-and-normalize --limit 100 --fl field1,field2 --rows 10
 ```
 
 This script:
@@ -165,10 +165,10 @@ Each query's ID is followed by its result document IDs (one per line), with quer
 
 | Script Modified | Verification Command |
 |-----------------|---------------------|
-| `src/normalize-queries.ts` | `npm run normalize -- --query-file ./data/queries.json` |
-| `src/export-from-elasticsearch.ts` | `npm run export-es -- --limit 10` |
-| `src/solr-benchmark.ts` | `npm test` or `k6 run src/solr-benchmark.ts` |
-| `scripts/export-and-normalize.sh` | `npm run export-and-normalize -- --limit 10` |
+| `src/normalize-queries.ts` | `npx solr-benchmarking normalize --query-file ./data/queries.json` |
+| `src/export-from-elasticsearch.ts` | `npx solr-benchmarking export --limit 10` |
+| `src/solr-benchmark.ts` | `npx solr-benchmarking test` or `k6 run src/solr-benchmark.ts` |
+| CLI workflow | `npx solr-benchmarking export-and-normalize --limit 10` |
 
 Check that the script:
 1. Runs without errors
