@@ -3,9 +3,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Command } from 'commander';
+import { config } from 'dotenv';
 import { runExportFromElasticsearch } from './export-from-elasticsearch.ts';
 import { runNormalizeQueries } from './normalize-queries.ts';
 import { compareRuns } from './compare-runs.ts';
+
+config({ quiet: true });
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -44,6 +47,27 @@ function parsePositiveInteger(value: string, label: string): number {
   return parsed;
 }
 
+function parseBooleanEnv(value: string | undefined, fallback = false): boolean {
+  if (value === undefined) {
+    return fallback;
+  }
+
+  switch (value.trim().toLowerCase()) {
+    case '1':
+    case 'true':
+    case 'yes':
+    case 'on':
+      return true;
+    case '0':
+    case 'false':
+    case 'no':
+    case 'off':
+      return false;
+    default:
+      throw new Error(`Invalid boolean value: ${value}`);
+  }
+}
+
 function validateBenchmarkName(benchmarkName: string): void {
   if (!BENCHMARK_NAME_PATTERN.test(benchmarkName)) {
     console.error('Benchmark name must use only letters, numbers, hyphens, and underscores.');
@@ -67,6 +91,14 @@ function buildBenchmarkEnv(benchmarkName: string): NodeJS.ProcessEnv {
     REPORTS_DIR: benchmarkDir,
     K6_WEB_DASHBOARD_EXPORT: path.join(benchmarkDir, 'dashboard.html'),
   };
+}
+
+function resolveInfluxDbPublishSetting(explicitOption: boolean | undefined): boolean {
+  if (typeof explicitOption === 'boolean') {
+    return explicitOption;
+  }
+
+  return parseBooleanEnv(process.env.ENABLE_INFLUXDB, false);
 }
 
 export async function runCli(argv = process.argv): Promise<void> {
@@ -160,11 +192,14 @@ export async function runCli(argv = process.argv): Promise<void> {
   program
     .command('run')
     .description('Run the benchmark, extract result IDs, and sort the output files')
+    .option('--publish-influxdb', 'Publish k6 metrics to InfluxDB for this run')
+    .option('--no-publish-influxdb', 'Disable InfluxDB publishing for this run')
     .allowUnknownOption(true)
     .argument('<benchmarkName>', 'Benchmark name used for the output directory')
     .argument('[k6Args...]', 'Additional arguments to pass to k6 after the default command')
-    .action((benchmarkName, k6Args = []) => {
+    .action((benchmarkName, k6Args = [], options) => {
       validateBenchmarkName(benchmarkName);
+      const shouldPublishToInfluxDb = resolveInfluxDbPublishSetting(options.publishInfluxdb);
       const benchmarkEnv = buildBenchmarkEnv(benchmarkName);
       const benchmarkDir = benchmarkEnv.BENCHMARK_DIR!;
       const resultFile = path.join(benchmarkDir, 'results.txt');
@@ -173,7 +208,17 @@ export async function runCli(argv = process.argv): Promise<void> {
       const argSuffix = escapedArgs ? ` ${escapedArgs}` : '';
       const extractCommand = `node --import tsx ./scripts/extract-results.ts --output ${JSON.stringify(resultFile)}`;
       const sortCommand = `node --import tsx ./scripts/sort-results.ts --input ${JSON.stringify(resultFile)} --output ${JSON.stringify(sortedResultFile)}`;
-      runShellCommand(`npx dotenv -- k6 run src/solr-benchmark.ts${argSuffix} 2>&1 | ${extractCommand} && ${sortCommand}`, benchmarkEnv);
+      const influxDbUrl = benchmarkEnv.INFLUXDB_URL;
+      const influxArgs = shouldPublishToInfluxDb
+        ? ` --out ${JSON.stringify(`influxdb=${influxDbUrl}`)} --tag ${JSON.stringify(`benchmarkDir=${benchmarkName}`)}`
+        : '';
+
+      if (shouldPublishToInfluxDb && !influxDbUrl) {
+        console.error('ENABLE_INFLUXDB is enabled, but INFLUXDB_URL is not set.');
+        process.exit(1);
+      }
+
+      runShellCommand(`npx dotenv -- k6 run${influxArgs} src/solr-benchmark.ts${argSuffix} 2>&1 | ${extractCommand} && ${sortCommand}`, benchmarkEnv);
     });
 
   await program.parseAsync(argv);
