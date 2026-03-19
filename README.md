@@ -61,6 +61,9 @@ npx solr-benchmarking export-and-normalize --limit 100 --fl item_id --rows 10
 # Run the benchmark (artifacts go to ./my_bench/)
 npx solr-benchmarking run my_bench
 
+# Publish this run's metrics to InfluxDB
+npx solr-benchmarking run my_bench --publish-influxdb
+
 # Compare two benchmark runs and emit JSON output
 npx solr-benchmarking compare my_bench my_other_bench
 
@@ -170,6 +173,8 @@ Configuration is done via environment variables passed to K6:
 | `QUERY_FILE` | `./data/queries.json` | Path to the query JSON file |
 | `VUS` | `10` | Number of virtual users (concurrent clients) |
 | `THINK_TIME` | `0.5` | Seconds to wait between requests |
+| `ENABLE_INFLUXDB` | `false` | Enable publishing `run` command metrics to InfluxDB by default |
+| `INFLUXDB_URL` | `http://localhost:8086/k6` | InfluxDB output URL passed to `k6 run --out influxdb=...` |
 
 ## Usage
 
@@ -204,6 +209,8 @@ k6 run \
 ### Benchmark output directories
 
 The `run` command requires a benchmark name argument. That name becomes a directory at the project root, and benchmark artifacts are written there.
+
+The `run` command can also publish metrics to InfluxDB. Set `ENABLE_INFLUXDB=true` in `.env` to enable it by default, or override it per run with `--publish-influxdb` / `--no-publish-influxdb`. When enabled, the CLI passes `--out influxdb=<INFLUXDB_URL>` to k6 and tags the metrics with `benchmarkDir=<benchmarkName>`.
 
 For example, `npx solr-benchmarking run my_bench` writes:
 
