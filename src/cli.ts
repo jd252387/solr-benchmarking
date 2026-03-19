@@ -13,6 +13,7 @@ config({ quiet: true });
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const repoRoot = path.resolve(__dirname, '..');
+const k6InfluxDbBinary = path.join(repoRoot, 'k6-xk6-influxdb2.exe');
 const BENCHMARK_NAME_PATTERN = /^[A-Za-z0-9_-]+$/;
 
 function stringifyOption(value: unknown): string {
@@ -99,6 +100,20 @@ function resolveInfluxDbPublishSetting(explicitOption: boolean | undefined): boo
   }
 
   return parseBooleanEnv(process.env.ENABLE_INFLUXDB, false);
+}
+
+function validateInfluxDbConfiguration(env: NodeJS.ProcessEnv): void {
+  const requiredVariables = [
+    'K6_INFLUXDB_ORGANIZATION',
+    'K6_INFLUXDB_BUCKET',
+    'K6_INFLUXDB_TOKEN',
+  ];
+  const missingVariables = requiredVariables.filter((name) => !env[name]);
+
+  if (missingVariables.length > 0) {
+    console.error(`InfluxDB publishing requires the following environment variables: ${missingVariables.join(', ')}`);
+    process.exit(1);
+  }
 }
 
 function printRunSummary(options: {
@@ -226,14 +241,18 @@ export async function runCli(argv = process.argv): Promise<void> {
       const argSuffix = escapedArgs ? ` ${escapedArgs}` : '';
       const extractCommand = `node --import tsx ./scripts/extract-results.ts --output ${JSON.stringify(resultFile)}`;
       const sortCommand = `node --import tsx ./scripts/sort-results.ts --input ${JSON.stringify(resultFile)} --output ${JSON.stringify(sortedResultFile)}`;
-      const influxDbUrl = benchmarkEnv.INFLUXDB_URL;
+      const influxDbUrl = benchmarkEnv.K6_INFLUXDB_ADDR;
       const influxArgs = shouldPublishToInfluxDb
-        ? ` --out ${JSON.stringify(`influxdb=${influxDbUrl}`)} --tag ${JSON.stringify(`benchmarkDir=${benchmarkName}`)}`
+        ? ` --out ${JSON.stringify(`xk6-influxdb=${influxDbUrl}`)} --tag ${JSON.stringify(`benchmarkDir=${benchmarkName}`)}`
         : '';
 
-      if (shouldPublishToInfluxDb && !influxDbUrl) {
-        console.error('ENABLE_INFLUXDB is enabled, but INFLUXDB_URL is not set.');
-        process.exit(1);
+      if (shouldPublishToInfluxDb) {
+        if (!influxDbUrl) {
+          console.error('ENABLE_INFLUXDB is enabled, but K6_INFLUXDB_ADDR is not set.');
+          process.exit(1);
+        }
+
+        validateInfluxDbConfiguration(benchmarkEnv);
       }
 
       printRunSummary({
@@ -243,7 +262,11 @@ export async function runCli(argv = process.argv): Promise<void> {
         k6Args,
       });
 
-      runShellCommand(`npx dotenv -- k6 run${influxArgs} src/solr-benchmark.ts${argSuffix} 2>&1 | ${extractCommand} && ${sortCommand}`, benchmarkEnv);
+      const k6Command = shouldPublishToInfluxDb
+        ? JSON.stringify(k6InfluxDbBinary)
+        : 'k6';
+
+      runShellCommand(`npx dotenv -- ${k6Command} run${influxArgs} src/solr-benchmark.ts${argSuffix} 2>&1 | ${extractCommand} && ${sortCommand}`, benchmarkEnv);
     });
 
   await program.parseAsync(argv);

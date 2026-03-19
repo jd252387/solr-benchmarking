@@ -61,11 +61,12 @@ npx solr-benchmarking export-and-normalize --limit 100 --fl item_id --rows 10
 # Run the benchmark (artifacts go to ./my_bench/)
 npx solr-benchmarking run my_bench
 
-# Publish this run's metrics to InfluxDB
+# Publish this run's metrics to InfluxDB v2 via the xk6 extension
 npx solr-benchmarking run my_bench --publish-influxdb
 
 # Compare two benchmark runs and emit JSON output
 npx solr-benchmarking compare my_bench my_other_bench
+```
 
 ## Query File Format
 
@@ -173,8 +174,11 @@ Configuration is done via environment variables passed to K6:
 | `QUERY_FILE` | `./data/queries.json` | Path to the query JSON file |
 | `VUS` | `10` | Number of virtual users (concurrent clients) |
 | `THINK_TIME` | `0.5` | Seconds to wait between requests |
-| `ENABLE_INFLUXDB` | `false` | Enable publishing `run` command metrics to InfluxDB by default |
-| `INFLUXDB_URL` | `http://localhost:8086/k6` | InfluxDB output URL passed to `k6 run --out influxdb=...` |
+| `ENABLE_INFLUXDB` | `false` | Enable publishing `run` command metrics to InfluxDB v2 by default |
+| `K6_INFLUXDB_ADDR` | `http://localhost:8086` | InfluxDB v2 server URL passed to `--out xk6-influxdb=...` |
+| `K6_INFLUXDB_ORGANIZATION` | `(required when publishing)` | InfluxDB v2 organization name for the xk6 output |
+| `K6_INFLUXDB_BUCKET` | `(required when publishing)` | InfluxDB v2 bucket that receives the k6 metrics |
+| `K6_INFLUXDB_TOKEN` | `(required when publishing)` | InfluxDB v2 API token used by the xk6 output |
 
 ## Usage
 
@@ -210,7 +214,17 @@ k6 run \
 
 The `run` command requires a benchmark name argument. That name becomes a directory at the project root, and benchmark artifacts are written there.
 
-The `run` command can also publish metrics to InfluxDB. Set `ENABLE_INFLUXDB=true` in `.env` to enable it by default, or override it per run with `--publish-influxdb` / `--no-publish-influxdb`. When enabled, the CLI passes `--out influxdb=<INFLUXDB_URL>` to k6 and tags the metrics with `benchmarkDir=<benchmarkName>`.
+The `run` command can also publish metrics to InfluxDB v2. Set `ENABLE_INFLUXDB=true` in `.env` to enable it by default, or override it per run with `--publish-influxdb` / `--no-publish-influxdb`. When enabled, the CLI runs the repository-root `./k6-xk6-influxdb2.exe` binary, passes `--out xk6-influxdb=<K6_INFLUXDB_ADDR>`, and tags the metrics with `benchmarkDir=<benchmarkName>`. You must also set `K6_INFLUXDB_ORGANIZATION`, `K6_INFLUXDB_BUCKET`, and `K6_INFLUXDB_TOKEN` before publishing.
+
+A minimal `.env` for InfluxDB v2 publishing looks like:
+
+```bash
+ENABLE_INFLUXDB=true
+K6_INFLUXDB_ADDR=http://localhost:8086
+K6_INFLUXDB_ORGANIZATION=my-org
+K6_INFLUXDB_BUCKET=k6
+K6_INFLUXDB_TOKEN=replace-with-your-influxdb-token
+```
 
 For example, `npx solr-benchmarking run my_bench` writes:
 
