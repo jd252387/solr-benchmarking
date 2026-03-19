@@ -77,7 +77,7 @@ function validateBenchmarkName(benchmarkName: string): void {
 }
 
 function ensureBenchmarkDir(benchmarkName: string): string {
-  const benchmarkDir = path.join(repoRoot, benchmarkName);
+  const benchmarkDir = path.join(repoRoot, "/reports", benchmarkName);
   fs.mkdirSync(benchmarkDir, { recursive: true });
   return benchmarkDir;
 }
