@@ -3,7 +3,7 @@ import { check, sleep } from "k6";
 import { Counter, Rate, Trend } from "k6/metrics";
 import { SharedArray } from "k6/data";
 import exec from "k6/execution";
-import encoding from 'k6/encoding';
+import encoding from "k6/encoding";
 
 // Types for query structure
 interface SolrQuery {
@@ -34,13 +34,17 @@ interface QueryResult {
 // Environment variables with defaults
 const SOLR_URL = __ENV.SOLR_URL || "http://localhost:8983/solr/collection1";
 const QUERY_FILE = __ENV.QUERY_FILE || "../data/sample-queries.json";
+const REPORTS_DIR = __ENV.BENCHMARK_DIR || __ENV.REPORTS_DIR || "reports";
 const VUS = parseInt(__ENV.VUS || "10", 10);
 const THINK_TIME = parseFloat(__ENV.THINK_TIME || "0.5");
 const UNIQUE_ID_FIELD = __ENV.UNIQUE_ID_FIELD || "id";
 const solrUsername = __ENV.SOLR_USERNAME;
 const solrPassword = __ENV.SOLR_PASSWORD;
-const encodedSolrCredentials = encoding.b64encode(`${solrUsername}:${solrPassword}`);
-console.log(`Extracting Unique ID field: ${UNIQUE_ID_FIELD}`); 
+const encodedSolrCredentials = solrUsername && solrPassword
+  ? encoding.b64encode(`${solrUsername}:${solrPassword}`)
+  : null;
+console.log(`Extracting Unique ID field: ${UNIQUE_ID_FIELD}`);
+console.log(`Writing benchmark artifacts to: ${REPORTS_DIR}`);
 
 // Log result to console for post-processing extraction
 function logResult(result: QueryResult): void {
@@ -92,12 +96,17 @@ export default function (): void {
     },
   };
 
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+
+  if (encodedSolrCredentials) {
+    headers.Authorization = `Basic ${encodedSolrCredentials}`;
+  }
+
   // Send POST request with JSON body
   const response = http.post(endpoint, JSON.stringify(body), {
-    headers: {
-      "Content-Type": "application/json",
-      "Authorization": `Basic ${encodedSolrCredentials}`,
-    },
+    headers,
     tags: {
       name: `${query.id}`,
       request_handler: query.request_handler,
@@ -156,6 +165,6 @@ export default function (): void {
 // K6 summary handler - writes reports
 export function handleSummary(data: object): Record<string, string> {
   return {
-    "reports/summary.json": JSON.stringify(data, null, 2),
+    [`${REPORTS_DIR}/summary.json`]: JSON.stringify(data, null, 2),
   };
 }
