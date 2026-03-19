@@ -1,264 +1,203 @@
-# Solr Benchmarking Tool
+# Solr Benchmarking
 
-A K6-based benchmarking tool for Apache Solr that reads queries from a JSON file, executes them against a Solr cluster, measures QTime from responses, and generates an HTML report.
+A TypeScript-first benchmarking toolkit for Apache Solr built around [k6](https://grafana.com/docs/k6/latest/).
+
+This project now supports a **full query lifecycle**:
+
+1. Export Solr JSON queries from Elasticsearch logs
+2. Normalize datetime filters against a target Solr collection
+3. Benchmark each query exactly once with k6 (`shared-iterations`)
+4. Extract and sort query result IDs for diff-friendly comparisons
+
+## Features
+
+- k6 benchmark runner for Solr JSON Request API queries
+- Query execution with configurable VUs, think time, and query file path
+- Optional Solr basic authentication
+- Per-query result logging (`RESULT::...`) with extracted document IDs
+- Query normalization utility for datetime ranges and exact datetime filters
+- Elasticsearch export utility using scroll API
+- Optional Elasticsearch basic authentication
+- Helper scripts for extracting and sorting benchmark result sets
 
 ## Requirements
 
-- **K6 v0.57+** - Required for native TypeScript support via esbuild
-- **Apache Solr** - A running Solr instance with a collection to test against
-
-### Installing K6
-
-See the [official K6 installation guide](https://grafana.com/docs/k6/latest/set-up/install-k6/) for your platform.
-
-**Linux (Debian/Ubuntu):**
-```bash
-sudo gpg -k
-sudo gpg --no-default-keyring --keyring /usr/share/keyrings/k6-archive-keyring.gpg --keyserver hkp://keyserver.ubuntu.com:80 --recv-keys C5AD17C747E3415A3642D57D77C6C491D6AC1D69
-echo "deb [signed-by=/usr/share/keyrings/k6-archive-keyring.gpg] https://dl.k6.io/deb stable main" | sudo tee /etc/apt/sources.list.d/k6.list
-sudo apt-get update
-sudo apt-get install k6
-```
-
-**macOS:**
-```bash
-brew install k6
-```
-
-**Windows:**
-```bash
-choco install k6
-```
+- **k6 v1.5.0+** (native TypeScript support)
+- **Node.js 18+** (for CLI utilities run with `tsx`)
+- A running **Apache Solr** instance
+- (Optional) Elasticsearch access for query export workflow
 
 ## Installation
 
 ```bash
-# Clone the repository
 git clone <repository-url>
 cd solr-benchmarking
-
-# (Optional) Install TypeScript types for IDE support
 npm install
 ```
 
-## Query File Format
+## Configuration
 
-Queries are defined in a JSON file as an array of objects. Each query object has:
+Configuration is loaded from `.env` for npm scripts via `dotenv-cli`.
 
-- `json` - The JSON body to send to Solr (using the JSON Request API)
-- `request_handler` - The Solr request handler path (e.g., `/select`)
-
-### Example Query File
-
-Create your query file at `./data/queries.json`:
-
-```json
-[
-  {
-    "json": {
-      "query": "*:*",
-      "limit": 10
-    },
-    "request_handler": "/select"
-  },
-  {
-    "json": {
-      "query": "category:electronics",
-      "facet": {
-        "brands": { "type": "terms", "field": "brand" }
-      }
-    },
-    "request_handler": "/select"
-  },
-  {
-    "json": {
-      "query": "price:[100 TO 500]",
-      "limit": 20,
-      "sort": "price asc"
-    },
-    "request_handler": "/select"
-  }
-]
+```bash
+cp .env.example .env
 ```
 
-See `examples/sample-queries.json` for more examples.
+### Environment variables
 
-### Exporting Queries from Elasticsearch Logs
+| Variable | Default | Description |
+|---|---|---|
+| `SOLR_URL` | `http://localhost:8983/solr/collection1` | Solr base URL including collection |
+| `SOLR_USERNAME` | _(none)_ | Optional Solr basic auth username |
+| `SOLR_PASSWORD` | _(none)_ | Optional Solr basic auth password |
+| `QUERY_FILE` | `../data/sample-queries.json` | Query JSON file used by benchmark script |
+| `VUS` | `10` | Number of virtual users |
+| `THINK_TIME` | `0.5` | Delay between requests (seconds) |
+| `UNIQUE_ID_FIELD` | `id` | Document field extracted into result output |
+| `ES_URL` | _(none)_ | Elasticsearch URL including index (`http://host:9200/index`) |
+| `ES_USERNAME` | _(none)_ | Optional Elasticsearch basic auth username |
+| `ES_PASSWORD` | _(none)_ | Optional Elasticsearch basic auth password |
 
-If you have Solr query logs stored in Elasticsearch, you can export them directly using the export script.
+> You can override benchmark env vars directly with `k6 run -e KEY=value ...`.
 
-**Setup:**
-1. Set `ES_URL` in your `.env` file (e.g., `ES_URL=http://localhost:9200/solr-logs`)
-2. Create `./export-query.json` with your Elasticsearch query (see `examples/elasticsearch-query-example.json`)
+## Query file format
 
-**Usage:**
+Queries are JSON arrays. Each item should contain:
+
+- `id` (optional): stable query identifier
+- `json`: Solr JSON Request body
+- `request_handler`: handler path, e.g. `/select`
+
+Example file: `data/sample-queries.json`.
+
+## Usage
+
+### 1) Run benchmark
+
 ```bash
-# Export 100 queries using defaults from .env
-npm run export-es -- --limit 100
+# Uses .env values via dotenv-cli
+npm test
 
-# Or override with command-line options
+# Or run k6 directly
+k6 run src/solr-benchmark.ts
+```
+
+With overrides:
+
+```bash
+k6 run \
+  -e SOLR_URL=http://localhost:8983/solr/my_collection \
+  -e QUERY_FILE=./data/my-queries.json \
+  -e VUS=20 \
+  -e THINK_TIME=0.2 \
+  -e UNIQUE_ID_FIELD=item_id \
+  src/solr-benchmark.ts
+```
+
+### 2) Normalize query datetimes
+
+```bash
+npm run normalize -- --query-file ./data/queries.json
+```
+
+Useful options:
+
+```bash
+npm run normalize -- \
+  --query-file ./data/queries.json \
+  --solr-url http://localhost:8983/solr/collection1 \
+  --fl item_id,title \
+  --rows 10
+```
+
+What normalization does:
+
+- Finds datetime ranges like `field:[start TO end]` (including `NOW` expressions and wildcards)
+- Finds exact datetime matches like `field:"2024-01-01T00:00:00Z"`
+- Pulls `min/max/mean` field stats from Solr
+- Rewrites datetime values using a normal distribution around field mean
+- Preserves original duration for bounded ranges
+
+### 3) Export queries from Elasticsearch logs
+
+```bash
+npm run export-es -- --limit 100
+```
+
+Common options:
+
+```bash
 npm run export-es -- \
-  --es-url http://localhost:9200/custom-index \
-  --query-file ./custom-query.json \
+  --es-url http://localhost:9200/solr-logs \
+  --query-file ./export-query.json \
   --limit 100 \
   --output ./data/queries.json
 ```
 
-**Required Elasticsearch log fields:**
-- `param.json.val` - URL-encoded Solr JSON DSL query
-- `request_handler` - Solr request handler path
+Required log fields:
 
-The script will:
-1. Read ES URL from `.env` file (ES_URL) or `--es-url` flag
-2. Read query from `./export-query.json` or `--query-file` flag
-3. Use scroll API to efficiently fetch documents in batches
-4. URL-decode the queries (handling `+` as spaces)
-5. Extract the `_id` from each log entry as the query identifier
-6. Export to the standard query format used by this tool
+- `param.json.val` (URL-encoded Solr JSON request)
+- `request_handler`
 
-### Combined Export and Normalize
+Example ES query template: `examples/elasticsearch-query-example.json`.
 
-For a complete workflow, use the combined script to export from Elasticsearch and normalize in one command:
+### 4) Export and normalize in one flow
 
 ```bash
-# Export and normalize queries in one step
-npm run export-and-normalize -- --limit 100 --fl field1,field2
+npm run export-and-normalize -- --limit 100 --fl item_id --rows 10
 ```
 
-This will:
-1. Export queries from Elasticsearch (using `ES_URL` from `.env`)
-2. Save to `./data/queries.json`
-3. Normalize datetime ranges (using `SOLR_URL` from `.env`)
-4. Apply field list if specified
-5. Save normalized queries to `./data/queries-normalized.json`
+This runs export first, then normalization on the exported file.
 
-**Prerequisites:**
-- Set `ES_URL` in `.env` (e.g., `http://localhost:9200/solr-logs`)
-- Set `SOLR_URL` in `.env` (e.g., `http://localhost:8983/solr/collection1`)
-- Create `./export-query.json` with your Elasticsearch query
+## Metrics and outputs
 
-## Configuration Options
+### k6 custom metrics
 
-Configuration is done via environment variables passed to K6:
+- `solr_qtime` (`Trend`)
+- `solr_errors` (`Counter`)
+- `solr_success_rate` (`Rate`)
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `SOLR_URL` | `http://localhost:8983/solr/collection1` | Solr base URL including collection |
-| `QUERY_FILE` | `./data/queries.json` | Path to the query JSON file |
-| `VUS` | `10` | Number of virtual users (concurrent clients) |
-| `THINK_TIME` | `0.5` | Seconds to wait between requests |
+Default thresholds:
 
-## Usage
+- `solr_qtime`: `p(95) < 1000`, `p(99) < 2000`
+- `solr_success_rate`: `rate > 0.95`
 
-### Basic Run
+### Benchmark output files
+
+- `reports/summary.json` (from `handleSummary`)
+- Console lines prefixed with `RESULT::` for each query
+
+### Extracting sortable result snapshots
 
 ```bash
-# Run with default settings
-k6 run src/solr-benchmark.ts
-
-# Or use the npm script
-npm test
+npm run test:results
 ```
 
-### Custom Configuration
+This pipeline:
 
-```bash
-# Run with custom Solr URL and query file
-k6 run \
-  -e SOLR_URL=http://localhost:8983/solr/my_collection \
-  -e QUERY_FILE=./data/my-queries.json \
-  src/solr-benchmark.ts
+1. Runs benchmark
+2. Extracts `RESULT::` lines into timestamped `reports/results-<timestamp>.txt`
+3. Sorts `reports/results.txt` lexicographically by query ID (when present)
 
-# Run with more virtual users
-k6 run \
-  -e SOLR_URL=http://localhost:8983/solr/my_collection \
-  -e VUS=50 \
-  -e THINK_TIME=0.2 \
-  src/solr-benchmark.ts
-```
+## Project structure
 
-### Using K6 Native Options
-
-You can also use K6's native options:
-
-```bash
-# Run for a specific duration
-k6 run --duration 30s -e SOLR_URL=http://localhost:8983/solr/my_collection src/solr-benchmark.ts
-
-# Run with ramping VUs
-k6 run --stage 10s:10,30s:50,10s:0 src/solr-benchmark.ts
-```
-
-## Metrics
-
-The benchmark tracks the following custom metrics:
-
-| Metric | Type | Description |
-|--------|------|-------------|
-| `solr_qtime` | Trend | Solr query time (QTime) in milliseconds |
-| `solr_errors` | Counter | Number of failed requests |
-| `solr_success_rate` | Rate | Percentage of successful requests |
-
-### Default Thresholds
-
-- `solr_qtime`: p(95) < 1000ms, p(99) < 2000ms
-- `solr_success_rate`: > 95%
-
-## Output
-
-### Console Output
-
-The benchmark displays real-time progress and a summary including:
-- Min, max, avg, median QTime
-- p(90), p(95), p(99) percentiles
-- Success rate
-- Error count
-
-### HTML Report
-
-An HTML report is automatically generated at:
-```
-./reports/solr-benchmark-<timestamp>.html
-```
-
-### JSON Summary
-
-A JSON summary is saved to:
-```
-./reports/latest-summary.json
-```
-
-## Interpreting Results
-
-### QTime Metrics
-
-- **avg**: Average query time - good for general performance
-- **p(95)**: 95th percentile - 95% of queries complete within this time
-- **p(99)**: 99th percentile - useful for identifying outliers
-- **max**: Maximum query time - helps identify worst-case scenarios
-
-### What to Look For
-
-1. **High p(99) vs avg**: Large variance indicates inconsistent performance
-2. **Increasing QTime over time**: May indicate cache warming or resource exhaustion
-3. **High error rate**: Check Solr logs for query errors
-4. **QTime vs HTTP time**: Large difference indicates network latency
-
-## Project Structure
-
-```
+```text
 solr-benchmarking/
 ├── src/
-│   └── solr-benchmark.ts     # Main K6 benchmark script
+│   ├── solr-benchmark.ts
+│   ├── normalize-queries.ts
+│   └── export-from-elasticsearch.ts
+├── scripts/
+│   ├── extract-results.ts
+│   └── sort-results.ts
 ├── data/
-│   └── queries.json          # Your query file (gitignored)
+│   ├── sample-queries.json
+│   └── sample-queries-normalized.json
 ├── examples/
-│   └── sample-queries.json   # Example query format
-├── reports/                  # Generated reports (gitignored)
-├── package.json              # NPM configuration
-├── tsconfig.json             # TypeScript config (IDE support)
-├── README.md                 # This file
-└── .gitignore
+│   └── elasticsearch-query-example.json
+├── reports/
+├── .env.example
+└── README.md
 ```
 
 ## License
