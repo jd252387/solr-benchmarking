@@ -8,6 +8,8 @@ interface QueryComparisonDetail {
   sharedDocCount: number;
   uniqueToFirstRun: string[];
   uniqueToSecondRun: string[];
+  missingFromFirstRun?: boolean;
+  missingFromSecondRun?: boolean;
 }
 
 interface RunSummaryMetrics {
@@ -162,10 +164,10 @@ export function compareRuns(repoRoot: string, options: CompareRunsOptions): Reco
   let emptyResultStatusChanged = 0;
 
   for (const queryId of allQueryIds) {
-    const firstDocIds = firstRun.queries.get(queryId) ?? [];
-    const secondDocIds = secondRun.queries.get(queryId) ?? [];
     const existsInFirstRun = firstRun.queries.has(queryId);
     const existsInSecondRun = secondRun.queries.has(queryId);
+    const firstDocIds = firstRun.queries.get(queryId) ?? [];
+    const secondDocIds = secondRun.queries.get(queryId) ?? [];
 
     if (!existsInFirstRun) {
       queriesMissingInFirstRun++;
@@ -173,24 +175,36 @@ export function compareRuns(repoRoot: string, options: CompareRunsOptions): Reco
     if (!existsInSecondRun) {
       queriesMissingInSecondRun++;
     }
-    if (firstDocIds.length === 0) {
+
+    if (existsInFirstRun && firstDocIds.length === 0) {
       emptyResultsInFirstRun++;
     }
-    if (secondDocIds.length === 0) {
+    if (existsInSecondRun && secondDocIds.length === 0) {
       emptyResultsInSecondRun++;
     }
-    if ((firstDocIds.length === 0) !== (secondDocIds.length === 0)) {
+    if (existsInFirstRun && existsInSecondRun && (firstDocIds.length === 0) !== (secondDocIds.length === 0)) {
       emptyResultStatusChanged++;
     }
 
     const comparison = compareQueryResults(firstDocIds, secondDocIds);
+
+    if (!existsInFirstRun || !existsInSecondRun) {
+      changedQueries.push({
+        queryId,
+        ...comparison,
+        missingFromFirstRun: !existsInFirstRun,
+        missingFromSecondRun: !existsInSecondRun,
+      });
+      continue;
+    }
+
     const diffMagnitude = comparison.uniqueToFirstRun.length + comparison.uniqueToSecondRun.length;
     const docCountDiff = Math.abs(comparison.firstRunDocCount - comparison.secondRunDocCount);
 
     diffMagnitudes.push(diffMagnitude);
     docCountDiffs.push(docCountDiff);
 
-    if (diffMagnitude > 0 || !existsInFirstRun || !existsInSecondRun) {
+    if (diffMagnitude > 0) {
       changedQueries.push({
         queryId,
         ...comparison,
@@ -198,6 +212,8 @@ export function compareRuns(repoRoot: string, options: CompareRunsOptions): Reco
     }
   }
 
+  const comparableQueryCount = allQueryIds.length - queriesMissingInFirstRun - queriesMissingInSecondRun;
+  const changedComparableQueries = changedQueries.filter((query) => !query.missingFromFirstRun && !query.missingFromSecondRun).length;
   const outputDirName = `comparison-${options.firstRunName}-${options.secondRunName}`;
   const outputDir = path.join(repoRoot, outputDirName);
   fs.mkdirSync(outputDir, { recursive: true });
@@ -222,9 +238,10 @@ export function compareRuns(repoRoot: string, options: CompareRunsOptions): Reco
     },
     overallStatistics: {
       totalQueriesAcrossBothRuns: allQueryIds.length,
-      changedQueries: changedQueries.length,
-      changedQueriesPercentage: calculatePercentage(changedQueries.length, allQueryIds.length),
-      unchangedQueries: allQueryIds.length - changedQueries.length,
+      comparableQueries: comparableQueryCount,
+      changedQueries: changedComparableQueries,
+      changedQueriesPercentage: calculatePercentage(changedComparableQueries, comparableQueryCount),
+      unchangedQueries: comparableQueryCount - changedComparableQueries,
       queriesMissingInFirstRun,
       queriesMissingInSecondRun,
       emptyResultsInFirstRun,

@@ -219,7 +219,7 @@ For example, `npx solr-benchmarking run my_bench` writes:
 - `./my_bench/results.txt`
 - `./my_bench/results-sorted.txt`
 
-To compare two completed runs, use `npx solr-benchmarking compare <first-run> <second-run>`. The CLI will read `results-sorted.txt` when present (falling back to `results.txt`), compare each query's returned document IDs, and write `comparison.json` under `./comparison-<first-run>-<second-run>/`. The JSON report includes overall statistics for changed queries, missing queries, average result deltas, empty-result deltas, summary metric differences (when `summary.json` is available), and per-query lists of IDs unique to each run.
+To compare two completed runs, use `npx solr-benchmarking compare <first-run> <second-run>`. The CLI will read `results-sorted.txt` when present (falling back to `results.txt`), compare each query's returned document IDs, and write `comparison.json` under `./comparison-<first-run>-<second-run>/`. The JSON report includes overall statistics for comparable queries, missing queries, average result deltas, empty-result deltas, summary metric differences (when `summary.json` is available), and per-query lists of IDs unique to each run. Queries that are missing from one run are tracked in `changedQueryDetails` but are excluded from `changedQueries`, `changedQueriesPercentage`, and empty-result counters.
 
 ### Using K6 Native Options
 
