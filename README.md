@@ -1,6 +1,6 @@
 # Solr Benchmarking Tool
 
-A K6-based benchmarking tool for Apache Solr that reads queries from a JSON file, executes them against a Solr cluster, measures QTime from responses, and generates an HTML report.
+A K6-based benchmarking tool for Apache Solr that now ships with a `solr-benchmarking` CLI for exporting, normalizing, and running benchmark workflows without remembering npm script names.
 
 ## Requirements
 
@@ -37,8 +37,32 @@ choco install k6
 git clone <repository-url>
 cd solr-benchmarking
 
-# (Optional) Install TypeScript types for IDE support
+# Install dependencies and the local CLI binary
 npm install
+```
+
+## CLI Usage
+
+After `npm install`, use the local CLI with `npx solr-benchmarking` (or `./bin/solr-benchmarking.js`).
+
+```bash
+# Show all commands
+npx solr-benchmarking --help
+
+# Export queries from Elasticsearch logs
+npx solr-benchmarking export --limit 100
+
+# Normalize a query file
+npx solr-benchmarking normalize --query-file ./data/queries.json --fl item_id --rows 10
+
+# Run export then normalize in one command
+npx solr-benchmarking export-and-normalize --limit 100 --fl item_id --rows 10
+
+# Run the benchmark (artifacts go to ./my_bench/)
+npx solr-benchmarking test my_bench
+
+# Run the benchmark and capture sorted results in ./my_bench/
+npx solr-benchmarking test:results my_bench
 ```
 
 ## Query File Format
@@ -94,10 +118,10 @@ If you have Solr query logs stored in Elasticsearch, you can export them directl
 **Usage:**
 ```bash
 # Export 100 queries using defaults from .env
-npm run export-es -- --limit 100
+npx solr-benchmarking export --limit 100
 
 # Or override with command-line options
-npm run export-es -- \
+npx solr-benchmarking export \
   --es-url http://localhost:9200/custom-index \
   --query-file ./custom-query.json \
   --limit 100 \
@@ -122,7 +146,7 @@ For a complete workflow, use the combined script to export from Elasticsearch an
 
 ```bash
 # Export and normalize queries in one step
-npm run export-and-normalize -- --limit 100 --fl field1,field2
+npx solr-benchmarking export-and-normalize --limit 100 --fl field1,field2
 ```
 
 This will:
@@ -156,8 +180,8 @@ Configuration is done via environment variables passed to K6:
 # Run with default settings
 k6 run src/solr-benchmark.ts
 
-# Or use the npm script
-npm test
+# Or use the CLI (writes artifacts under ./my_bench/)
+npx solr-benchmarking test my_bench
 ```
 
 ### Custom Configuration
@@ -176,6 +200,18 @@ k6 run \
   -e THINK_TIME=0.2 \
   src/solr-benchmark.ts
 ```
+
+
+### Benchmark output directories
+
+The `test` and `test:results` commands now require a benchmark name argument. That name becomes a directory at the project root, and benchmark artifacts are written there.
+
+For example, `npx solr-benchmarking test:results my_bench` writes:
+
+- `./my_bench/summary.json`
+- `./my_bench/dashboard.html`
+- `./my_bench/results.txt`
+- `./my_bench/results.txt-sorted.txt`
 
 ### Using K6 Native Options
 
