@@ -1,16 +1,15 @@
 #!/usr/bin/env npx tsx
 
-import { config } from "dotenv";
 import { Command } from "commander";
-import { readFileSync, writeFileSync } from "fs";
-import { resolve, dirname, basename, extname, join } from "path";
-import { pathToFileURL } from "url";
-import { pathToFileURL } from "url";
 import {
-  parseISO,
-  differenceInMilliseconds,
   addMilliseconds,
+  differenceInMilliseconds,
+  parseISO,
 } from "date-fns";
+import { config } from "dotenv";
+import { readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, extname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 // Load environment variables from .env file
 config({ quiet: true });
