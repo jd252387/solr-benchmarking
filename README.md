@@ -61,6 +61,9 @@ npx solr-benchmarking export-and-normalize --limit 100 --fl item_id --rows 10
 # Run the benchmark (artifacts go to ./my_bench/)
 npx solr-benchmarking run my_bench
 
+# Compare two benchmark runs and emit JSON output
+npx solr-benchmarking compare my_bench my_other_bench
+
 ## Query File Format
 
 Queries are defined in a JSON file as an array of objects. Each query object has:
@@ -207,7 +210,9 @@ For example, `npx solr-benchmarking run my_bench` writes:
 - `./my_bench/summary.json`
 - `./my_bench/dashboard.html`
 - `./my_bench/results.txt`
-- `./my_bench/results.txt-sorted.txt`
+- `./my_bench/results-sorted.txt`
+
+To compare two completed runs, use `npx solr-benchmarking compare <first-run> <second-run>`. The CLI will read `results-sorted.txt` when present (falling back to `results.txt`), compare each query's returned document IDs, and write `comparison.json` under `./comparison-<first-run>-<second-run>/`. The JSON report includes overall statistics for changed queries, missing queries, average result deltas, empty-result deltas, summary metric differences (when `summary.json` is available), and per-query lists of IDs unique to each run.
 
 ### Using K6 Native Options
 

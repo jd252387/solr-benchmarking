@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { Command } from 'commander';
 import { runExportFromElasticsearch } from './export-from-elasticsearch.ts';
 import { runNormalizeQueries } from './normalize-queries.ts';
+import { compareRuns } from './compare-runs.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -141,6 +142,21 @@ export async function runCli(argv = process.argv): Promise<void> {
       });
     });
     
+  program
+    .command('compare')
+    .description('Compare result files from two benchmark runs and write a JSON report')
+    .argument('<firstRunName>', 'Name of the first benchmark directory')
+    .argument('<secondRunName>', 'Name of the second benchmark directory')
+    .action((firstRunName, secondRunName) => {
+      validateBenchmarkName(firstRunName);
+      validateBenchmarkName(secondRunName);
+      const comparison = compareRuns(repoRoot, { firstRunName, secondRunName });
+      const outputDir = path.join(repoRoot, `comparison-${firstRunName}-${secondRunName}`);
+      const outputFile = path.join(outputDir, 'comparison.json');
+      console.log(`Comparison written to ${outputFile}`);
+      console.log(JSON.stringify(comparison, null, 2));
+    });
+
   program
     .command('run')
     .description('Run the benchmark, extract result IDs, and sort the output files')
