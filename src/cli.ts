@@ -101,6 +101,24 @@ function resolveInfluxDbPublishSetting(explicitOption: boolean | undefined): boo
   return parseBooleanEnv(process.env.ENABLE_INFLUXDB, false);
 }
 
+function printRunSummary(options: {
+  benchmarkName: string;
+  benchmarkDir: string;
+  shouldPublishToInfluxDb: boolean;
+  k6Args: string[];
+}): void {
+  const runOptionSummaries = [
+    `- Benchmark name: ${options.benchmarkName}`,
+    `- Output directory: ${options.benchmarkDir}`,
+    `- InfluxDB publishing: ${options.shouldPublishToInfluxDb ? 'enabled' : 'disabled'}`,
+    `- Additional k6 arguments: ${options.k6Args.length > 0 ? options.k6Args.join(' ') : 'none'}`,
+  ];
+
+  console.log('Run started with the following options:');
+  console.log(runOptionSummaries.join('\n'));
+  console.log('K6 Dashboard UI is available at http://localhost:5665');
+}
+
 export async function runCli(argv = process.argv): Promise<void> {
   const program = new Command();
   program
@@ -217,6 +235,13 @@ export async function runCli(argv = process.argv): Promise<void> {
         console.error('ENABLE_INFLUXDB is enabled, but INFLUXDB_URL is not set.');
         process.exit(1);
       }
+
+      printRunSummary({
+        benchmarkName,
+        benchmarkDir,
+        shouldPublishToInfluxDb,
+        k6Args,
+      });
 
       runShellCommand(`npx dotenv -- k6 run${influxArgs} src/solr-benchmark.ts${argSuffix} 2>&1 | ${extractCommand} && ${sortCommand}`, benchmarkEnv);
     });
