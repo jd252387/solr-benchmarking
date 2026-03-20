@@ -96,7 +96,7 @@ function parseSummaryMetrics(runDir: string): RunSummaryMetrics {
 }
 
 function loadRunData(repoRoot: string, runName: string): ParsedRunData {
-  const runDir = path.join(repoRoot, runName);
+  const runDir = path.join(repoRoot, '/reports', runName);
   if (!fs.existsSync(runDir) || !fs.statSync(runDir).isDirectory()) {
     throw new Error(`Run directory does not exist: ${runDir}`);
   }
