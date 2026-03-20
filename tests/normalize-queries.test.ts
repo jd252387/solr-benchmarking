@@ -34,6 +34,12 @@ test('runNormalizeQueries normalizes ranges and exact matches in place without c
   );
 
   const originalFetch = globalThis.fetch;
+  const originalLog = console.log;
+  const logs: string[] = [];
+  console.log = (...args: unknown[]) => {
+    logs.push(args.map((arg) => String(arg)).join(' '));
+  };
+
   globalThis.fetch = async (input: string | URL | Request) => {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url);
     const field = url.searchParams.get('stats.field')?.replace('{!min=true max=true mean=true}', '');
@@ -85,7 +91,11 @@ test('runNormalizeQueries normalizes ranges and exact matches in place without c
     });
   } finally {
     globalThis.fetch = originalFetch;
+    console.log = originalLog;
   }
+
+  assert.ok(logs.some((entry) => entry.includes('Normalizing 1 query...')));
+  assert.ok(logs.some((entry) => entry.includes('[########################] 1/1 queries normalized')));
 
   const normalized = JSON.parse(fs.readFileSync(outputFile, 'utf8'));
   assert.equal(normalized.length, 1);

@@ -50,6 +50,7 @@ interface QueryScanStats {
 
 interface NormalizationSummary {
   replacements: number;
+  normalizedQueries: number;
 }
 
 /**
@@ -496,6 +497,31 @@ function normalizeValueInPlace(
   return value;
 }
 
+function renderProgressBar(completed: number, total: number, width = 24): string {
+  if (total <= 0) {
+    return "[" + "-".repeat(width) + "]";
+  }
+
+  const filledWidth = Math.min(width, Math.round((completed / total) * width));
+  return `[${"#".repeat(filledWidth)}${"-".repeat(width - filledWidth)}]`;
+}
+
+function printNormalizationProgress(completed: number, total: number): void {
+  const progressMessage = `${renderProgressBar(completed, total)} ${completed}/${total} queries normalized`;
+
+  if (process.stdout.isTTY) {
+    process.stdout.clearLine(0);
+    process.stdout.cursorTo(0);
+    process.stdout.write(progressMessage);
+    if (completed === total) {
+      process.stdout.write("\n");
+    }
+    return;
+  }
+
+  console.log(progressMessage);
+}
+
 /**
  * Set the field list in all queries
  */
@@ -626,9 +652,15 @@ export async function runNormalizeQueries(options: NormalizeQueriesOptions): Pro
     throw new Error("Could not get stats for any datetime fields");
   }
 
-  const summary: NormalizationSummary = { replacements: 0 };
+  const summary: NormalizationSummary = { replacements: 0, normalizedQueries: 0 };
   const referenceDate = new Date();
-  normalizeValueInPlace(queries, fieldStatsMap, referenceDate, dryRun, summary);
+
+  console.log(`\nNormalizing ${queries.length} quer${queries.length === 1 ? "y" : "ies"}...`);
+  for (const query of queries) {
+    normalizeValueInPlace(query, fieldStatsMap, referenceDate, dryRun, summary);
+    summary.normalizedQueries += 1;
+    printNormalizationProgress(summary.normalizedQueries, queries.length);
+  }
 
   if (options.fl) {
     setFieldList(queries, options.fl);
