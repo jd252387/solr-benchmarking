@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { type QueryResult, parseQueryResults } from './run-results.ts';
 
 interface QueryComparisonDetail {
   queryId: string;
@@ -10,6 +11,15 @@ interface QueryComparisonDetail {
   uniqueToSecondRun: string[];
   missingFromFirstRun?: boolean;
   missingFromSecondRun?: boolean;
+  firstRunTotal?: number;
+  secondRunTotal?: number;
+  firstRunError?: string;
+  secondRunError?: string;
+}
+
+export interface ComparisonVerdict {
+  status: 'pass' | 'fail' | 'inconclusive';
+  reasons: string[];
 }
 
 interface RunSummaryMetrics {
@@ -24,15 +34,17 @@ interface ParsedRunData {
   runName: string;
   runDir: string;
   resultFile: string;
-  queries: Map<string, string[]>;
+  queries: Map<string, QueryResult>;
   summaryMetrics: RunSummaryMetrics;
 }
 
 interface CompareRunsOptions {
   firstRunName: string;
   secondRunName: string;
+  minConclusivePercentage?: number;
 }
 
+export const DEFAULT_MIN_CONCLUSIVE_PERCENTAGE = 80;
 const RESULT_FILE_CANDIDATES = ['results-sorted.txt', 'results.txt'];
 
 function findResultFile(runDir: string): string {
@@ -44,28 +56,6 @@ function findResultFile(runDir: string): string {
   }
 
   throw new Error(`Could not find a results file in ${runDir}. Expected one of: ${RESULT_FILE_CANDIDATES.join(', ')}`);
-}
-
-function parseResultsFile(filePath: string): Map<string, string[]> {
-  const content = fs.readFileSync(filePath, 'utf-8');
-  const blocks = content.split(/\n\n/).filter((block) => block.trim() !== '');
-  const queries = new Map<string, string[]>();
-
-  for (const block of blocks) {
-    const [queryIdLine, ...docLines] = block
-      .split('\n')
-      .map((line) => line.trim())
-      .filter((line) => line !== '');
-
-    if (!queryIdLine) {
-      continue;
-    }
-
-    const docIds = docLines.filter((line) => line !== '# NO_RESULTS');
-    queries.set(queryIdLine, docIds);
-  }
-
-  return queries;
 }
 
 function readMetricValue(summary: Record<string, any>, metricName: string, field: string): number | null {
@@ -107,7 +97,7 @@ function loadRunData(repoRoot: string, runName: string): ParsedRunData {
     runName,
     runDir,
     resultFile,
-    queries: parseResultsFile(resultFile),
+    queries: parseQueryResults(fs.readFileSync(resultFile, 'utf-8')),
     summaryMetrics: parseSummaryMetrics(runDir),
   };
 }
@@ -149,7 +139,52 @@ function compareQueryResults(firstDocIds: string[], secondDocIds: string[]): Omi
   };
 }
 
-export function compareRuns(repoRoot: string, options: CompareRunsOptions): Record<string, unknown> {
+function hasHits(result: QueryResult): boolean {
+  return result.docIds.length > 0 || (result.total ?? 0) > 0;
+}
+
+function describeResults(first?: QueryResult, second?: QueryResult): Partial<QueryComparisonDetail> {
+  return {
+    ...(first?.total !== undefined && { firstRunTotal: first.total }),
+    ...(second?.total !== undefined && { secondRunTotal: second.total }),
+    ...(first?.error !== undefined && { firstRunError: first.error }),
+    ...(second?.error !== undefined && { secondRunError: second.error }),
+  };
+}
+
+function totalsDiffer(first: QueryResult, second: QueryResult): boolean {
+  return first.total !== undefined && second.total !== undefined && first.total !== second.total;
+}
+
+function decideVerdict(counts: {
+  changed: number;
+  errored: number;
+  missing: number;
+  conclusivePercentage: number;
+  minConclusivePercentage: number;
+}): ComparisonVerdict {
+  const failures = [
+    counts.changed > 0 && `${counts.changed} queries returned different results`,
+    counts.errored > 0 && `${counts.errored} queries failed in at least one run`,
+    counts.missing > 0 && `${counts.missing} queries are missing from one run`,
+  ].filter((reason): reason is string => typeof reason === 'string');
+
+  if (failures.length > 0) {
+    return { status: 'fail', reasons: failures };
+  }
+  if (counts.conclusivePercentage < counts.minConclusivePercentage) {
+    return {
+      status: 'inconclusive',
+      reasons: [`only ${counts.conclusivePercentage}% of comparable queries returned hits (minimum ${counts.minConclusivePercentage}%)`],
+    };
+  }
+  return { status: 'pass', reasons: [] };
+}
+
+export function compareRuns(
+  repoRoot: string,
+  options: CompareRunsOptions
+): Record<string, unknown> & { verdict: ComparisonVerdict } {
   const firstRun = loadRunData(repoRoot, options.firstRunName);
   const secondRun = loadRunData(repoRoot, options.secondRunName);
   const allQueryIds = toSortedArray(new Set([...firstRun.queries.keys(), ...secondRun.queries.keys()]));
@@ -162,64 +197,84 @@ export function compareRuns(repoRoot: string, options: CompareRunsOptions): Reco
   let emptyResultsInFirstRun = 0;
   let emptyResultsInSecondRun = 0;
   let emptyResultStatusChanged = 0;
+  let erroredQueries = 0;
+  let changedConclusiveQueries = 0;
+  const inconclusiveQueryIds: string[] = [];
 
   for (const queryId of allQueryIds) {
-    const existsInFirstRun = firstRun.queries.has(queryId);
-    const existsInSecondRun = secondRun.queries.has(queryId);
-    const firstDocIds = firstRun.queries.get(queryId) ?? [];
-    const secondDocIds = secondRun.queries.get(queryId) ?? [];
+    const firstResult = firstRun.queries.get(queryId);
+    const secondResult = secondRun.queries.get(queryId);
+    const comparison = {
+      queryId,
+      ...compareQueryResults(firstResult?.docIds ?? [], secondResult?.docIds ?? []),
+      ...describeResults(firstResult, secondResult),
+    };
 
-    if (!existsInFirstRun) {
+    if (!firstResult) {
       queriesMissingInFirstRun++;
     }
-    if (!existsInSecondRun) {
+    if (!secondResult) {
       queriesMissingInSecondRun++;
     }
-
-    if (existsInFirstRun && firstDocIds.length === 0) {
+    if (firstResult && firstResult.error === undefined && !hasHits(firstResult)) {
       emptyResultsInFirstRun++;
     }
-    if (existsInSecondRun && secondDocIds.length === 0) {
+    if (secondResult && secondResult.error === undefined && !hasHits(secondResult)) {
       emptyResultsInSecondRun++;
     }
-    if (existsInFirstRun && existsInSecondRun && (firstDocIds.length === 0) !== (secondDocIds.length === 0)) {
-      emptyResultStatusChanged++;
-    }
 
-    const comparison = compareQueryResults(firstDocIds, secondDocIds);
-
-    if (!existsInFirstRun || !existsInSecondRun) {
+    if (!firstResult || !secondResult) {
       changedQueries.push({
-        queryId,
         ...comparison,
-        missingFromFirstRun: !existsInFirstRun,
-        missingFromSecondRun: !existsInSecondRun,
+        missingFromFirstRun: !firstResult,
+        missingFromSecondRun: !secondResult,
       });
       continue;
     }
 
+    if (firstResult.error !== undefined || secondResult.error !== undefined) {
+      erroredQueries++;
+      changedQueries.push(comparison);
+      continue;
+    }
+
+    if (!hasHits(firstResult) && !hasHits(secondResult)) {
+      inconclusiveQueryIds.push(queryId);
+      continue;
+    }
+
+    if (hasHits(firstResult) !== hasHits(secondResult)) {
+      emptyResultStatusChanged++;
+    }
+
     const diffMagnitude = comparison.uniqueToFirstRun.length + comparison.uniqueToSecondRun.length;
-    const docCountDiff = Math.abs(comparison.firstRunDocCount - comparison.secondRunDocCount);
-
     diffMagnitudes.push(diffMagnitude);
-    docCountDiffs.push(docCountDiff);
+    docCountDiffs.push(Math.abs(comparison.firstRunDocCount - comparison.secondRunDocCount));
 
-    if (diffMagnitude > 0) {
-      changedQueries.push({
-        queryId,
-        ...comparison,
-      });
+    if (diffMagnitude > 0 || totalsDiffer(firstResult, secondResult)) {
+      changedConclusiveQueries++;
+      changedQueries.push(comparison);
     }
   }
 
-  const comparableQueryCount = allQueryIds.length - queriesMissingInFirstRun - queriesMissingInSecondRun;
-  const changedComparableQueries = changedQueries.filter((query) => !query.missingFromFirstRun && !query.missingFromSecondRun).length;
+  const missingQueries = queriesMissingInFirstRun + queriesMissingInSecondRun;
+  const comparableQueryCount = allQueryIds.length - missingQueries - erroredQueries;
+  const conclusiveQueryCount = comparableQueryCount - inconclusiveQueryIds.length;
+  const conclusivePercentage = calculatePercentage(conclusiveQueryCount, comparableQueryCount);
+  const verdict = decideVerdict({
+    changed: changedConclusiveQueries,
+    errored: erroredQueries,
+    missing: missingQueries,
+    conclusivePercentage,
+    minConclusivePercentage: options.minConclusivePercentage ?? DEFAULT_MIN_CONCLUSIVE_PERCENTAGE,
+  });
   const outputDirName = `comparison-${options.firstRunName}-${options.secondRunName}`;
   const outputDir = path.join(repoRoot, outputDirName);
   fs.mkdirSync(outputDir, { recursive: true });
 
   const comparisonReport = {
     generatedAt: new Date().toISOString(),
+    verdict,
     runs: {
       first: {
         name: firstRun.runName,
@@ -239,9 +294,13 @@ export function compareRuns(repoRoot: string, options: CompareRunsOptions): Reco
     overallStatistics: {
       totalQueriesAcrossBothRuns: allQueryIds.length,
       comparableQueries: comparableQueryCount,
-      changedQueries: changedComparableQueries,
-      changedQueriesPercentage: calculatePercentage(changedComparableQueries, comparableQueryCount),
-      unchangedQueries: comparableQueryCount - changedComparableQueries,
+      conclusiveQueries: conclusiveQueryCount,
+      conclusiveQueriesPercentage: conclusivePercentage,
+      inconclusiveQueries: inconclusiveQueryIds.length,
+      erroredQueries,
+      changedQueries: changedConclusiveQueries,
+      changedQueriesPercentage: calculatePercentage(changedConclusiveQueries, conclusiveQueryCount),
+      unchangedQueries: conclusiveQueryCount - changedConclusiveQueries,
       queriesMissingInFirstRun,
       queriesMissingInSecondRun,
       emptyResultsInFirstRun,
@@ -260,6 +319,7 @@ export function compareRuns(repoRoot: string, options: CompareRunsOptions): Reco
       },
     },
     changedQueryDetails: changedQueries,
+    inconclusiveQueryIds,
   };
 
   fs.writeFileSync(path.join(outputDir, 'comparison.json'), `${JSON.stringify(comparisonReport, null, 2)}\n`);

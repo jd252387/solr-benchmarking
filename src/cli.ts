@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { Command } from 'commander';
 import { config } from 'dotenv';
 import { runExportFromElasticsearch } from './export-from-elasticsearch.ts';
-import { runNormalizeQueries } from './normalize-queries.ts';
-import { compareRuns } from './compare-runs.ts';
+import { DEFAULT_SEED, runNormalizeQueries } from './normalize-queries.ts';
+import { DEFAULT_MIN_CONCLUSIVE_PERCENTAGE, compareRuns } from './compare-runs.ts';
 
 config({ quiet: true });
 
@@ -44,6 +44,14 @@ function parsePositiveInteger(value: string, label: string): number {
   const parsed = Number.parseInt(value, 10);
   if (!Number.isInteger(parsed) || parsed < 1) {
     throw new Error(`${label} must be a positive integer.`);
+  }
+  return parsed;
+}
+
+function parsePercentage(value: string): number {
+  const parsed = Number(value);
+  if (value.trim() === '' || !(parsed >= 0 && parsed <= 100)) {
+    throw new Error('Percentage must be between 0 and 100.');
   }
   return parsed;
 }
@@ -91,6 +99,9 @@ function buildBenchmarkEnv(benchmarkName: string): NodeJS.ProcessEnv {
     BENCHMARK_DIR: benchmarkDir,
     REPORTS_DIR: benchmarkDir,
     K6_WEB_DASHBOARD_EXPORT: path.join(benchmarkDir, 'dashboard.html'),
+    ...(process.env.RESPONSE_PROFILES_FILE && {
+      RESPONSE_PROFILES_FILE: path.resolve(repoRoot, process.env.RESPONSE_PROFILES_FILE),
+    }),
   };
 }
 
@@ -166,6 +177,7 @@ export async function runCli(argv = process.argv): Promise<void> {
     .option('--dry-run', 'Show proposed changes without writing files')
     .option('--fl <fields>', 'Field list to set in every query (comma-separated)')
     .option('--rows <number>', 'Rows/limit to set in every query', (value) => parsePositiveInteger(value, 'Rows'))
+    .option('--seed <number>', 'Seed for choosing sampled timestamps', (value) => parsePositiveInteger(value, 'Seed'), DEFAULT_SEED)
     .action(async (options) => {
       await runNormalizeQueries({
         solrUrl: options.solrUrl,
@@ -174,6 +186,7 @@ export async function runCli(argv = process.argv): Promise<void> {
         dryRun: options.dryRun,
         fl: options.fl,
         rows: options.rows,
+        seed: options.seed,
       });
     });
 
@@ -189,6 +202,7 @@ export async function runCli(argv = process.argv): Promise<void> {
     .option('--dry-run', 'Show normalization changes without writing files')
     .option('--fl <fields>', 'Field list to set in every normalized query (comma-separated)')
     .option('--rows <number>', 'Rows/limit to set in every normalized query', (value) => parsePositiveInteger(value, 'Rows'))
+    .option('--seed <number>', 'Seed for choosing sampled timestamps', (value) => parsePositiveInteger(value, 'Seed'), DEFAULT_SEED)
     .action(async (options) => {
       await runExportFromElasticsearch({
         esUrl: options.esUrl,
@@ -204,6 +218,7 @@ export async function runCli(argv = process.argv): Promise<void> {
         dryRun: options.dryRun,
         fl: options.fl,
         rows: options.rows,
+        seed: options.seed,
       });
     });
     
@@ -212,14 +227,26 @@ export async function runCli(argv = process.argv): Promise<void> {
     .description('Compare result files from two benchmark runs and write a JSON report')
     .argument('<firstRunName>', 'Name of the first benchmark directory')
     .argument('<secondRunName>', 'Name of the second benchmark directory')
-    .action((firstRunName, secondRunName) => {
+    .option(
+      '--min-conclusive <percent>',
+      'Minimum percentage of comparable queries that must return hits',
+      parsePercentage,
+      DEFAULT_MIN_CONCLUSIVE_PERCENTAGE
+    )
+    .action((firstRunName, secondRunName, options) => {
       validateBenchmarkName(firstRunName);
       validateBenchmarkName(secondRunName);
-      const comparison = compareRuns(repoRoot, { firstRunName, secondRunName });
+      const comparison = compareRuns(repoRoot, {
+        firstRunName,
+        secondRunName,
+        minConclusivePercentage: options.minConclusive,
+      });
       const outputDir = path.join(repoRoot, `comparison-${firstRunName}-${secondRunName}`);
       const outputFile = path.join(outputDir, 'comparison.json');
       console.log(`Comparison written to ${outputFile}`);
       console.log(JSON.stringify(comparison, null, 2));
+      console.log(`Verdict: ${[comparison.verdict.status, ...comparison.verdict.reasons].join(' - ')}`);
+      process.exitCode = comparison.verdict.status === 'pass' ? 0 : 1;
     });
 
   program

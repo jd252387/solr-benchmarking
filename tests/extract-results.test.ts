@@ -15,6 +15,8 @@ test('extract-results preserves k6 logs on stdout while writing parsed results o
     'running (00m01.0s), 1/1 VUs, 1 complete and 0 interrupted iterations',
     'INFO[0001] warmup complete',
     'RESULT::{"queryId":"query-1","docIds":["doc-a","doc-b"]}',
+    String.raw`time="2026-01-01" level=info msg="RESULT::{\"queryId\":\"query-2\",\"docIds\":[],\"error\":\"bad \\\"field\\\"\\nline\"}" source=console`,
+    'RESULT::{"queryId":"query-3","docIds":[],"total":0}',
     'ERRO[0002] sample error log',
   ].join('\n');
 
@@ -35,6 +37,13 @@ test('extract-results preserves k6 logs on stdout while writing parsed results o
     'query-1',
     'doc-a',
     'doc-b',
+    '',
+    'query-2',
+    '# ERROR bad "field" line',
+    '',
+    'query-3',
+    '# TOTAL 0',
+    '# NO_RESULTS',
     '',
     '',
   ].join('\n'));
