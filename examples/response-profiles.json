@@ -1,0 +1,11 @@
+{
+  "/custom-search": {
+    "docsPath": "result.items",
+    "totalPath": "result.total",
+    "idField": "item_id"
+  },
+  "/grouped-search": [
+    { "docsPath": "grouped.*.groups[*].doclist.docs", "totalPath": "grouped.*.matches" },
+    { "docsPath": "response.docs", "totalPath": "response.numFound" }
+  ]
+}

@@ -10,11 +10,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as readline from "node:readline";
-
-interface QueryResult {
-  queryId: string;
-  docIds: string[];
-}
+import { type QueryResult, formatQueryResult } from "../src/run-results.ts";
 
 const RESULT_PREFIX = "RESULT::";
 
@@ -34,17 +30,12 @@ if (outputPath) {
   outputStream = fs.createWriteStream(outputPath);
 }
 
-function formatResult(result: QueryResult): string {
-  const lines: string[] = [result.queryId];
-
-  if (result.docIds.length === 0) {
-    lines.push("# NO_RESULTS");
-  } else {
-    lines.push(...result.docIds);
+function parseLoggedResult(loggedJson: string): QueryResult {
+  try {
+    return JSON.parse(loggedJson) as QueryResult;
+  } catch {
+    return JSON.parse(loggedJson.replace(/\\"/g, '"').replace(/\\\\/g, "\\")) as QueryResult;
   }
-
-  lines.push(""); // Blank line after each query
-  return `${lines.join("\n")}\n`;
 }
 
 let resultCount = 0;
@@ -69,9 +60,7 @@ rl.on("line", (line: string) => {
 
   const jsonStr = raw.slice(0, jsonEnd + 1);
   try {
-    const unescaped = jsonStr.replace(/\\"/g, '"').replace(/\\\\/g, "\\");
-    const result = JSON.parse(unescaped) as QueryResult;
-    const formatted = formatResult(result);
+    const formatted = formatQueryResult(parseLoggedResult(jsonStr));
     if (outputStream) {
       outputStream.write(formatted);
     }

@@ -172,6 +172,8 @@ Configuration is done via environment variables passed to K6:
 |----------|---------|-------------|
 | `SOLR_URL` | `http://localhost:8983/solr/collection1` | Solr base URL including collection |
 | `QUERY_FILE` | `./data/queries.json` | Path to the query JSON file |
+| `UNIQUE_ID_FIELD` | `id` | Document ID field, unless the response profile sets `idField` |
+| `RESPONSE_PROFILES_FILE` | (none) | Path to a response profiles JSON file |
 | `VUS` | `10` | Number of virtual users (concurrent clients) |
 | `THINK_TIME` | `0.5` | Seconds to wait between requests |
 | `ENABLE_INFLUXDB` | `false` | Enable publishing `run` command metrics to InfluxDB v2 by default |
@@ -179,6 +181,42 @@ Configuration is done via environment variables passed to K6:
 | `K6_INFLUXDB_ORGANIZATION` | `(required when publishing)` | InfluxDB v2 organization name for the xk6 output |
 | `K6_INFLUXDB_BUCKET` | `(required when publishing)` | InfluxDB v2 bucket that receives the k6 metrics |
 | `K6_INFLUXDB_TOKEN` | `(required when publishing)` | InfluxDB v2 API token used by the xk6 output |
+
+## Response Profiles
+
+Standard and grouped Solr responses (`group.format=grouped`, `group.format=simple`, `group.query`, `group.main`) work without configuration. For other response shapes, set `RESPONSE_PROFILES_FILE` to a JSON file keyed by request handler:
+
+```json
+{
+  "/custom-search": {
+    "docsPath": "result.items",
+    "totalPath": "result.total",
+    "idField": "item_id"
+  }
+}
+```
+
+- `docsPath` (required): path to the document list. `*` and `[*]` match every key or array item, e.g. `grouped.*.groups[*].doclist.docs`.
+- `totalPath` (optional): path to the hit count. Multiple matches are summed.
+- `idField` (optional): document ID field, defaults to `UNIQUE_ID_FIELD`.
+
+A handler can also have a list of profiles, and the first one whose `docsPath` exists is used. A configured handler no longer uses the built-in profiles. See `examples/response-profiles.json`.
+
+A query fails if no `docsPath` matches, if `totalPath` is missing, or if a returned document has no ID.
+
+The CLI resolves a relative `RESPONSE_PROFILES_FILE` from the repository root. When calling `k6 run` directly, use an absolute path.
+
+## Date Normalization
+
+`normalize` moves the dates in each query onto real documents:
+
+1. It runs the query with its date clauses relaxed to `field:[* TO *]` and picks one matching document, avoiding timestamps outside the 1st-99th percentile of the field.
+2. It shifts all dates of a field by the same amount, so durations are kept and the range contains that document's timestamp.
+3. If no document matches, it uses a timestamp sampled from the whole collection.
+
+This sends one extra request per query with dates. Samples are random if the schema has a `random_*` dynamic field (`solr.RandomSortField`); otherwise they follow the default result order. Use `--seed` to choose a different sample.
+
+Normalize once and use the same file for every run you want to compare.
 
 ## Usage
 
@@ -233,7 +271,17 @@ For example, `npx solr-benchmarking run my_bench` streams K6's progress, logs, a
 - `./my_bench/results.txt`
 - `./my_bench/results-sorted.txt`
 
-To compare two completed runs, use `npx solr-benchmarking compare <first-run> <second-run>`. The CLI will read `results-sorted.txt` when present (falling back to `results.txt`), compare each query's returned document IDs, and write `comparison.json` under `./comparison-<first-run>-<second-run>/`. The JSON report includes overall statistics for comparable queries, missing queries, average result deltas, empty-result deltas, summary metric differences (when `summary.json` is available), and per-query lists of IDs unique to each run. Queries that are missing from one run are tracked in `changedQueryDetails` but are excluded from `changedQueries`, `changedQueriesPercentage`, and empty-result counters.
+To compare two completed runs, use `npx solr-benchmarking compare <first-run> <second-run>`. The CLI will read `results-sorted.txt` when present (falling back to `results.txt`), compare each query's returned document IDs and total hits, and write `comparison.json` under `./comparison-<first-run>-<second-run>/`. The JSON report includes overall statistics for comparable queries, missing queries, average result deltas, empty-result deltas, summary metric differences (when `summary.json` is available), and per-query lists of IDs unique to each run. Queries that are missing from one run are tracked in `changedQueryDetails` but are excluded from `changedQueries`, `changedQueriesPercentage`, and empty-result counters.
+
+Each comparison ends with a verdict:
+
+| Verdict | Meaning | Exit code |
+|---------|---------|-----------|
+| `pass` | Enough queries returned hits, and all of them match | 0 |
+| `fail` | Results differ, a query failed in either run, or a query is missing from one run | 1 |
+| `inconclusive` | Nothing differs, but too few queries returned hits | 1 |
+
+Queries with zero hits in both runs are inconclusive and are not counted as unchanged. By default 80% of comparable queries must return hits; change it with `--min-conclusive <percent>`.
 
 ### Using K6 Native Options
 

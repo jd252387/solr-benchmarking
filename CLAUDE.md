@@ -65,6 +65,7 @@ cp .env.example .env
 | `VUS` | `10` | Number of virtual users |
 | `THINK_TIME` | `0.5` | Seconds between requests |
 | `UNIQUE_ID_FIELD` | `id` | Field name containing unique document ID for results output |
+| `RESPONSE_PROFILES_FILE` | (none) | Response profiles JSON file keyed by request handler (optional) |
 
 Variables can also be overridden via command line with `-e` flags. The benchmark runs each query exactly once using K6's `shared-iterations` executor.
 
@@ -79,14 +80,22 @@ K6 benchmark script that:
 3. **Metrics Collection**: Tracks custom metrics - `solr_qtime` (Trend), `solr_errors` (Counter), `solr_success_rate` (Rate)
 4. **Report Generation**: Uses `handleSummary` to output results to `./reports/`
 
+### Response Profiles (`src/response-profiles.ts`)
+
+Defines where documents, totals and IDs are in a response, per request handler. Standard and grouped responses are built in. A missing path is an error, never an empty result. Shared by the K6 script and the normalize script, so it must not import Node.js modules.
+
+### Compare (`src/compare-runs.ts`)
+
+Compares two runs and returns a `pass`, `fail` or `inconclusive` verdict. Queries with zero hits in both runs are inconclusive.
+
 ### Normalize Script (`src/normalize-queries.ts`)
 
 Node.js CLI tool (run via `tsx`) that normalizes datetime ranges in query files:
 
 1. Reads Solr URL from `SOLR_URL` environment variable (or `--solr-url` flag)
 2. Parses ISO8601 dates and Solr NOW expressions from queries
-3. Queries Solr for actual min/max dates of referenced fields
-4. Generates random dates within valid range, preserving original duration
+3. Samples timestamps from documents matching each query, or from the whole collection if none match (`src/timestamp-sampler.ts`)
+4. Shifts all dates of a field by the same amount so the range contains the sampled timestamp, preserving duration (`src/date-clauses.ts`)
 5. Optionally sets field list (fl parameter) and/or rows (limit parameter) for all queries
 6. Outputs normalized query file for benchmarking against different data sets
 
@@ -138,6 +147,7 @@ After execution, query results are written to `reports/results.txt` in a diff-fr
 
 ```
 query-1
+# TOTAL 3
 doc-123
 doc-456
 doc-789
@@ -147,10 +157,14 @@ doc-abc
 doc-def
 
 query-3
+# TOTAL 0
 # NO_RESULTS
+
+query-4
+# ERROR docsPath not found in response
 ```
 
-Each query's ID is followed by its result document IDs (one per line), with queries separated by blank lines. Queries with no results show `# NO_RESULTS`.
+Each query's ID is followed by its result document IDs (one per line), with queries separated by blank lines. Queries with no results show `# NO_RESULTS`, and failed queries show `# ERROR` with the reason.
 
 **Note**: For complete results when using multiple VUs, run with `VUS=1` to ensure all results are collected in a single execution context.
 
